@@ -1,0 +1,13 @@
+{
+    "name": "bowerbird-si/laravel-rust-csv-conformance",
+    "description": "The PHP oracle for laravel-rust-csv's conformance fixtures.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": "^8.4",
+        "league/csv": "9.31.1"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
