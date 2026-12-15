@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "id": "escape-formula-default-triggers",
+      "fn": "escape_formula.escape",
+      "record": [
+        "=SUM(A1:A2)",
+        "=CMD|' /C calc'!A0",
+        "+1+1",
+        "-2+3",
+        "@SUM(1+1)",
+        "\t=1+1",
+        "\r=1+1"
+      ]
+    },
+    {
+      "id": "escape-formula-safe-values-unchanged",
+      "fn": "escape_formula.escape",
+      "record": [
+        "hello",
+        "123",
+        "",
+        "foo=bar",
+        "user@example.test",
+        "a-b",
+        "a+b",
+        " =leading-space"
+      ]
+    },
+    {
+      "id": "escape-formula-leading-escape-char-doubled",
+      "fn": "escape_formula.escape",
+      "record": [
+        "'hello",
+        "'=1+1",
+        "''=1+1",
+        "'"
+      ]
+    },
+    {
+      "id": "escape-formula-unescape-roundtrip",
+      "fn": "escape_formula.unescape",
+      "record": [
+        "'=SUM(A1:A2)",
+        "'+1+1",
+        "'-2+3",
+        "'@SUM(1+1)",
+        "'\t=1+1",
+        "'\r=1+1",
+        "''hello",
+        "''=1+1",
+        "'normal",
+        "'",
+        "''",
+        ""
+      ]
+    },
+    {
+      "id": "escape-formula-custom-escape-and-special-chars",
+      "fn": "escape_formula.escape",
+      "escape": "\t",
+      "special_chars": ["|", ";"],
+      "record": [
+        "|pipe",
+        ";semi",
+        "=eq",
+        "\talready",
+        "safe"
+      ]
+    },
+    {
+      "id": "escape-formula-invalid-multi-char-special-error",
+      "fn": "escape_formula.escape",
+      "special_chars": ["=="],
+      "record": ["=1+1"]
+    }
+  ]
+}

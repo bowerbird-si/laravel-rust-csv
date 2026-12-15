@@ -1,0 +1,137 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "escape_formula",
+    "cases": [
+        {
+            "id": "escape-formula-default-triggers",
+            "out": {
+                "escape": "'",
+                "special_chars": [
+                    "=",
+                    "-",
+                    "+",
+                    "@",
+                    "\t",
+                    "\r"
+                ],
+                "record": [
+                    "'=SUM(A1:A2)",
+                    "'=CMD|' /C calc'!A0",
+                    "'+1+1",
+                    "'-2+3",
+                    "'@SUM(1+1)",
+                    "'\t=1+1",
+                    "'\r=1+1"
+                ]
+            }
+        },
+        {
+            "id": "escape-formula-safe-values-unchanged",
+            "out": {
+                "escape": "'",
+                "special_chars": [
+                    "=",
+                    "-",
+                    "+",
+                    "@",
+                    "\t",
+                    "\r"
+                ],
+                "record": [
+                    "hello",
+                    "123",
+                    "",
+                    "foo=bar",
+                    "user@example.test",
+                    "a-b",
+                    "a+b",
+                    " =leading-space"
+                ]
+            }
+        },
+        {
+            "id": "escape-formula-leading-escape-char-doubled",
+            "out": {
+                "escape": "'",
+                "special_chars": [
+                    "=",
+                    "-",
+                    "+",
+                    "@",
+                    "\t",
+                    "\r"
+                ],
+                "record": [
+                    "''hello",
+                    "''=1+1",
+                    "'''=1+1",
+                    "''"
+                ]
+            }
+        },
+        {
+            "id": "escape-formula-unescape-roundtrip",
+            "out": {
+                "escape": "'",
+                "special_chars": [
+                    "=",
+                    "-",
+                    "+",
+                    "@",
+                    "\t",
+                    "\r"
+                ],
+                "record": [
+                    "=SUM(A1:A2)",
+                    "+1+1",
+                    "-2+3",
+                    "@SUM(1+1)",
+                    "\t=1+1",
+                    "\r=1+1",
+                    "'hello",
+                    "'=1+1",
+                    "'normal",
+                    "'",
+                    "'",
+                    ""
+                ]
+            }
+        },
+        {
+            "id": "escape-formula-custom-escape-and-special-chars",
+            "out": {
+                "escape": "\t",
+                "special_chars": [
+                    "=",
+                    "-",
+                    "+",
+                    "@",
+                    "\t",
+                    "\r",
+                    "|",
+                    ";"
+                ],
+                "record": [
+                    "\t|pipe",
+                    "\t;semi",
+                    "\t=eq",
+                    "\t\talready",
+                    "safe"
+                ]
+            }
+        },
+        {
+            "id": "escape-formula-invalid-multi-char-special-error",
+            "out": {
+                "error": "InvalidArgumentException",
+                "message": "The submitted string == must be a single character"
+            }
+        }
+    ]
+}

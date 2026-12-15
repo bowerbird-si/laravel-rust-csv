@@ -1,0 +1,248 @@
+{
+  "cases": [
+    {
+      "id": "reader-basic-lf",
+      "fn": "reader.records",
+      "input": "alice,alice@example.test,30\nbob,bob@example.test,25\n"
+    },
+    {
+      "id": "reader-basic-crlf-no-trailing-newline",
+      "fn": "reader.records",
+      "input": "one,two,three\r\nfour,five,six"
+    },
+    {
+      "id": "reader-quoting-commas-and-doubled-quotes",
+      "fn": "reader.records",
+      "escape": "",
+      "input": "\"hello, world\",\"she said \"\"hi\"\"\",\"plain\"\n\"\",\"a,b,c\",\"\"\"quoted\"\"\"\n"
+    },
+    {
+      "id": "reader-embedded-newlines-lf-and-crlf",
+      "fn": "reader.records",
+      "escape": "",
+      "input": "id,note\n1,\"line one\nline two\"\n2,\"line a\r\nline b\r\nline c\"\n",
+      "header_offset": 0
+    },
+    {
+      "id": "reader-custom-delimiter-semicolon",
+      "fn": "reader.records",
+      "delimiter": ";",
+      "escape": "",
+      "input": "name;city;amount\nAlice;Brussels;12,50\nBob;\"Ghent;BE\";9,99\n",
+      "header_offset": 0
+    },
+    {
+      "id": "reader-custom-delimiter-tab-and-single-quote-enclosure",
+      "fn": "reader.records",
+      "delimiter": "\t",
+      "enclosure": "'",
+      "escape": "",
+      "input": "col1\tcol2\tcol3\n'tab\there'\t'it''s ok'\tplain\n",
+      "header_offset": 0
+    },
+    {
+      "id": "reader-escape-backslash-vs-rfc4180-empty",
+      "fn": "reader.records",
+      "escape": "\\",
+      "input": "\"a\\\"b\",c\n\"trailing\\\",next\n"
+    },
+    {
+      "id": "reader-escape-rfc4180-backslash-literal",
+      "fn": "reader.records",
+      "escape": "",
+      "input": "\"trailing\\\",next\n\"a\"\"b\",c\n"
+    },
+    {
+      "id": "reader-empty-records-skipped-by-default",
+      "fn": "reader.records",
+      "input": "a,b\n\n\nc,d\n\n"
+    },
+    {
+      "id": "reader-empty-records-included",
+      "fn": "reader.records",
+      "include_empty_records": true,
+      "input": "a,b\n\nc,d\n"
+    },
+    {
+      "id": "reader-empty-fields-and-empty-input",
+      "fn": "reader.records",
+      "input": ",a,,b,\n,,,\n"
+    },
+    {
+      "id": "reader-completely-empty-input",
+      "fn": "reader.records",
+      "input": ""
+    },
+    {
+      "id": "reader-malformed-jagged-rows-with-header",
+      "fn": "reader.records",
+      "header_offset": 0,
+      "input": "a,b,c\n1\n2,3,4,5\n6,7\n"
+    },
+    {
+      "id": "reader-malformed-unclosed-quote-at-eof",
+      "fn": "reader.records",
+      "escape": "",
+      "input": "a,b\n1,\"unclosed field\nstill inside"
+    },
+    {
+      "id": "reader-malformed-stray-quote-in-unquoted-field",
+      "fn": "reader.records",
+      "escape": "",
+      "input": "foo\"bar,baz\n1,2\n"
+    },
+    {
+      "id": "reader-utf8-multibyte-and-emoji",
+      "fn": "reader.records",
+      "escape": "",
+      "header_offset": 0,
+      "input": "name,city,note\nÉlodie,Bruxelles,\"café ☕\"\n太郎,東京,\"日本語,テスト\"\n"
+    },
+    {
+      "id": "reader-header-offset-nonzero",
+      "fn": "reader.records",
+      "header_offset": 1,
+      "input": "meta,ignored\nid,name\n1,Alice\n2,Bob\n"
+    },
+    {
+      "id": "reader-custom-header-override",
+      "fn": "reader.records",
+      "header_offset": 0,
+      "custom_header": ["col_a", "col_b"],
+      "input": "x,y,z\n1,2,3\n4\n"
+    },
+    {
+      "id": "reader-header-duplicate-error",
+      "fn": "reader.records",
+      "header_offset": 0,
+      "input": "id,name,id\n1,Alice,2\n"
+    },
+    {
+      "id": "reader-header-not-found-error",
+      "fn": "reader.records",
+      "header_offset": 5,
+      "input": "a,b\n1,2\n"
+    },
+    {
+      "id": "reader-header-negative-offset-error",
+      "fn": "reader.records",
+      "header_offset": -1,
+      "input": "a,b\n1,2\n"
+    },
+    {
+      "id": "reader-invalid-delimiter-error",
+      "fn": "reader.records",
+      "delimiter": "::",
+      "input": "a::b\n"
+    },
+    {
+      "id": "reader-invalid-enclosure-error",
+      "fn": "reader.records",
+      "enclosure": "\"\"",
+      "input": "a,b\n"
+    },
+    {
+      "id": "reader-accessor-first",
+      "fn": "reader.accessors",
+      "op": "first",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-accessor-last",
+      "fn": "reader.accessors",
+      "op": "last",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-accessor-nth",
+      "fn": "reader.accessors",
+      "op": "nth",
+      "nth": 1,
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-accessor-nth-out-of-bounds",
+      "fn": "reader.accessors",
+      "op": "nth",
+      "nth": 99,
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n"
+    },
+    {
+      "id": "reader-accessor-value-by-name-and-negative-index",
+      "fn": "reader.accessors",
+      "op": "value",
+      "column": -1,
+      "header_offset": 0,
+      "input": "id,name,role\n1,Alice,admin\n"
+    },
+    {
+      "id": "reader-accessor-fetch-column-by-name",
+      "fn": "reader.accessors",
+      "op": "fetch_column",
+      "column": "name",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-accessor-fetch-pairs",
+      "fn": "reader.accessors",
+      "op": "fetch_pairs",
+      "key_column": "id",
+      "value_column": "name",
+      "header_offset": 0,
+      "input": "id,name,role\n1,Alice,admin\n2,Bob,user\n"
+    },
+    {
+      "id": "reader-accessor-count",
+      "fn": "reader.accessors",
+      "op": "count",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-accessor-chunk-by",
+      "fn": "reader.accessors",
+      "op": "chunk_by",
+      "chunk_size": 2,
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n"
+    },
+    {
+      "id": "reader-transform-map-header",
+      "fn": "reader.transform",
+      "op": "map_header",
+      "header_offset": 0,
+      "headers": ["user_id", "full_name"],
+      "input": "id,name\n1,Alice\n2,Bob\n"
+    },
+    {
+      "id": "reader-transform-select-and-reorder",
+      "fn": "reader.transform",
+      "op": "select",
+      "header_offset": 0,
+      "columns": ["role", "id"],
+      "input": "id,name,role\n1,Alice,admin\n2,Bob,user\n"
+    },
+    {
+      "id": "reader-transform-select-all-except",
+      "fn": "reader.transform",
+      "op": "select_all_except",
+      "header_offset": 0,
+      "columns": ["name"],
+      "input": "id,name,role\n1,Alice,admin\n2,Bob,user\n"
+    },
+    {
+      "id": "reader-transform-slice",
+      "fn": "reader.transform",
+      "op": "slice",
+      "header_offset": 0,
+      "offset": 1,
+      "length": 2,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n4,Dave\n"
+    }
+  ]
+}

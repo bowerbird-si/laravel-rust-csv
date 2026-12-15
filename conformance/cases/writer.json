@@ -1,0 +1,138 @@
+{
+  "cases": [
+    {
+      "id": "writer-minimal-default",
+      "fn": "writer.write",
+      "escape": "",
+      "records": [
+        ["name", "note", "amount"],
+        ["Alice", "hello, world", "10"],
+        ["Bob", "she said \"hi\"", "20"],
+        ["Carol", "line1\nline2", "30"],
+        ["Dave", "has space", "40"]
+      ]
+    },
+    {
+      "id": "writer-quoting-all",
+      "fn": "writer.write",
+      "quoting": "all",
+      "escape": "",
+      "records": [
+        ["id", "name", "quote"],
+        ["1", "Alice", "a\"b"]
+      ]
+    },
+    {
+      "id": "writer-quoting-none",
+      "fn": "writer.write",
+      "quoting": "none",
+      "records": [
+        ["a", "b", "c"],
+        ["1", "2", "3"]
+      ]
+    },
+    {
+      "id": "writer-quoting-non-numeric",
+      "fn": "writer.write",
+      "quoting": "non_numeric",
+      "records": [
+        ["id", "price", "name", "tabbed_num"],
+        [1, "19.95", "Widget", "42\t"]
+      ]
+    },
+    {
+      "id": "writer-quoting-non-numeric-dot-delimiter-error",
+      "fn": "writer.write",
+      "delimiter": ".",
+      "quoting": "non_numeric",
+      "records": [["1", "2"]]
+    },
+    {
+      "id": "writer-quoting-escape-only",
+      "fn": "writer.write",
+      "quoting": "escape_only",
+      "escape": "\\",
+      "records": [
+        ["a,b", "c\\d", "e\nf", "g\rh"]
+      ]
+    },
+    {
+      "id": "writer-quoting-escape-only-empty-escape-error",
+      "fn": "writer.write",
+      "escape": "",
+      "quoting": "escape_only",
+      "records": [["a", "b"]]
+    },
+    {
+      "id": "writer-custom-delimiter-enclosure-crlf",
+      "fn": "writer.write",
+      "delimiter": ";",
+      "enclosure": "'",
+      "escape": "",
+      "end_of_line": "\r\n",
+      "records": [
+        ["name", "city"],
+        ["Alice", "Ghent;BE"],
+        ["Bob", "It's fine"]
+      ]
+    },
+    {
+      "id": "writer-output-bom-utf8",
+      "fn": "writer.write",
+      "output_bom": "UTF-8",
+      "escape": "",
+      "records": [
+        ["id", "name"],
+        ["1", "Élodie"]
+      ]
+    },
+    {
+      "id": "writer-column-consistency-auto-pass",
+      "fn": "writer.write",
+      "column_consistency": -1,
+      "escape": "",
+      "records": [
+        ["a", "b"],
+        ["1", "2"],
+        ["3", "4"]
+      ]
+    },
+    {
+      "id": "writer-column-consistency-auto-fail",
+      "fn": "writer.write",
+      "column_consistency": -1,
+      "escape": "",
+      "records": [
+        ["a", "b"],
+        ["1", "2", "3"]
+      ]
+    },
+    {
+      "id": "writer-column-consistency-fixed-fail",
+      "fn": "writer.write",
+      "column_consistency": 3,
+      "escape": "",
+      "records": [
+        ["a", "b"]
+      ]
+    },
+    {
+      "id": "writer-formatter-and-escape-formula",
+      "fn": "writer.write",
+      "escape": "",
+      "trim_formatter": true,
+      "escape_formula": true,
+      "records": [
+        ["name", "formula"],
+        [" Alice ", " =SUM(A1:A2) "],
+        ["Bob", "+1+1"]
+      ]
+    },
+    {
+      "id": "writer-invalid-flush-threshold-error",
+      "fn": "writer.write",
+      "flush_threshold": 0,
+      "records": [["a"]]
+    }
+  ]
+}

@@ -1,0 +1,178 @@
+{
+  "cases": [
+    {
+      "id": "statement-offset-limit",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,name,score\n1,Alice,90\n2,Bob,75\n3,Carol,85\n4,Dave,60\n5,Eve,95\n",
+      "offset": 1,
+      "limit": 2
+    },
+    {
+      "id": "statement-invalid-offset-error",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n",
+      "offset": -1
+    },
+    {
+      "id": "statement-invalid-limit-error",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n",
+      "limit": -2
+    },
+    {
+      "id": "statement-where-equals-and-not-equals",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,role,status\n1,admin,active\n2,user,active\n3,admin,disabled\n4,guest,active\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "status", "operator": "=", "value": "active"},
+        {"join": "and", "kind": "column", "column": "role", "operator": "!=", "value": "guest"}
+      ]
+    },
+    {
+      "id": "statement-where-or-and-xor-and-not",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,dept,tier\n1,eng,gold\n2,sales,silver\n3,eng,silver\n4,hr,bronze\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "dept", "operator": "=", "value": "eng"},
+        {"join": "or", "kind": "column", "column": "tier", "operator": "=", "value": "bronze"},
+        {"join": "not", "kind": "column", "column": "id", "operator": "=", "value": "3"}
+      ]
+    },
+    {
+      "id": "statement-where-xor",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,a,b\n1,yes,yes\n2,yes,no\n3,no,yes\n4,no,no\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "a", "operator": "=", "value": "yes"},
+        {"join": "xor", "kind": "column", "column": "b", "operator": "=", "value": "yes"}
+      ]
+    },
+    {
+      "id": "statement-where-ordering-and-between",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,code\n1,10\n2,20\n3,30\n4,40\n5,50\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "code", "operator": "BETWEEN", "value": ["20", "40"]}
+      ]
+    },
+    {
+      "id": "statement-where-not-between",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,code\n1,10\n2,20\n3,30\n4,40\n5,50\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "code", "operator": "NBETWEEN", "value": ["20", "40"]}
+      ]
+    },
+    {
+      "id": "statement-where-in-and-not-in",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,city\n1,Brussels\n2,Antwerp\n3,Ghent\n4,Bruges\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "city", "operator": "IN", "value": ["Brussels", "Ghent", "Bruges"]},
+        {"join": "and", "kind": "column", "column": "city", "operator": "NIN", "value": ["Bruges"]}
+      ]
+    },
+    {
+      "id": "statement-where-string-ops",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,email\n1,alice@example.test\n2,bob@other.test\n3,alicia@example.com\n4,admin@example.test\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "email", "operator": "STARTS_WITH", "value": "a"},
+        {"join": "and", "kind": "column", "column": "email", "operator": "CONTAINS", "value": "example"},
+        {"join": "and", "kind": "column", "column": "email", "operator": "ENDS_WITH", "value": ".test"},
+        {"join": "and", "kind": "column", "column": "email", "operator": "NCONTAIN", "value": "admin"}
+      ]
+    },
+    {
+      "id": "statement-where-regexp-and-not-regexp",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,sku\n1,AB-100\n2,CD-200\n3,AB-999\n4,EF-300\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "sku", "operator": "REGEXP", "value": "/^AB-\\d+$/"},
+        {"join": "and", "kind": "column", "column": "sku", "operator": "NREGEXP", "value": "/999$/"}
+      ]
+    },
+    {
+      "id": "statement-where-two-columns",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,min_v,max_v\n1,10,20\n2,30,10\n3,15,15\n",
+      "where": [
+        {"join": "and", "kind": "two_columns", "first": "min_v", "operator": "<=", "second": "max_v"}
+      ]
+    },
+    {
+      "id": "statement-where-offset",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,name\n1,Alice\n2,Bob\n3,Carol\n4,Dave\n",
+      "where": [
+        {"join": "and", "kind": "offset", "operator": "BETWEEN", "value": [2, 3]}
+      ]
+    },
+    {
+      "id": "statement-order-by-multi-column",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,dept,name\n1,sales,Carol\n2,eng,Bob\n3,eng,Alice\n4,sales,Alice\n",
+      "order_by": [
+        {"column": "dept", "direction": "asc"},
+        {"column": "name", "direction": "desc"}
+      ]
+    },
+    {
+      "id": "statement-combined-pipeline",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,dept,name,active\n1,eng,Dave,1\n2,sales,Bob,1\n3,eng,Alice,1\n4,eng,Carol,0\n5,eng,Eve,1\n",
+      "where": [
+        {"join": "and", "kind": "column", "column": "dept", "operator": "=", "value": "eng"},
+        {"join": "and", "kind": "column", "column": "active", "operator": "=", "value": "1"}
+      ],
+      "order_by": [
+        {"column": "name", "direction": "asc"}
+      ],
+      "offset": 1,
+      "limit": 2,
+      "select": ["name", "id"]
+    },
+    {
+      "id": "statement-select-all-except",
+      "fn": "statement.process",
+      "header_offset": 0,
+      "input": "id,secret,name\n1,s1,Alice\n2,s2,Bob\n",
+      "select_all_except": ["secret"]
+    },
+    {
+      "id": "comparison-aliases-eq",
+      "fn": "comparison.from_operator",
+      "operator": "equals"
+    },
+    {
+      "id": "comparison-aliases-neq",
+      "fn": "comparison.from_operator",
+      "operator": "<>"
+    },
+    {
+      "id": "comparison-aliases-not-contain",
+      "fn": "comparison.from_operator",
+      "operator": "DOES NOT CONTAIN"
+    },
+    {
+      "id": "comparison-aliases-unknown",
+      "fn": "comparison.from_operator",
+      "operator": "LIKE"
+    }
+  ]
+}

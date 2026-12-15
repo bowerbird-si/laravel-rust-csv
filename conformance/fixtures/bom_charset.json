@@ -1,0 +1,351 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "bom_charset",
+    "cases": [
+        {
+            "id": "bom-detect-utf8",
+            "out": {
+                "bom": "Utf8",
+                "encoding": "UTF-8",
+                "length": 3,
+                "is_utf8": true,
+                "is_utf16": false,
+                "is_utf32": false
+            }
+        },
+        {
+            "id": "bom-detect-utf16-be",
+            "out": {
+                "bom": "Utf16Be",
+                "encoding": "UTF-16BE",
+                "length": 2,
+                "is_utf8": false,
+                "is_utf16": true,
+                "is_utf32": false
+            }
+        },
+        {
+            "id": "bom-detect-utf16-le",
+            "out": {
+                "bom": "Utf16Le",
+                "encoding": "UTF-16LE",
+                "length": 2,
+                "is_utf8": false,
+                "is_utf16": true,
+                "is_utf32": false
+            }
+        },
+        {
+            "id": "bom-detect-utf32-be",
+            "out": {
+                "bom": "Utf32Be",
+                "encoding": "UTF-32BE",
+                "length": 4,
+                "is_utf8": false,
+                "is_utf16": false,
+                "is_utf32": true
+            }
+        },
+        {
+            "id": "bom-detect-utf32-le-disambiguated-from-utf16-le",
+            "out": {
+                "bom": "Utf32Le",
+                "encoding": "UTF-32LE",
+                "length": 4,
+                "is_utf8": false,
+                "is_utf16": false,
+                "is_utf32": true
+            }
+        },
+        {
+            "id": "bom-detect-none",
+            "out": {
+                "bom": null,
+                "encoding": null,
+                "length": null,
+                "is_utf8": null,
+                "is_utf16": null,
+                "is_utf32": null
+            }
+        },
+        {
+            "id": "bom-encoding-utf8-alias",
+            "out": {
+                "bom": "Utf8",
+                "encoding": "UTF-8",
+                "bytes_b64": "77u/",
+                "length": 3
+            }
+        },
+        {
+            "id": "bom-encoding-utf16-default-be",
+            "out": {
+                "bom": "Utf16Be",
+                "encoding": "UTF-16BE",
+                "bytes_b64": "/v8=",
+                "length": 2
+            }
+        },
+        {
+            "id": "bom-encoding-utf32-le",
+            "out": {
+                "bom": "Utf32Le",
+                "encoding": "UTF-32LE",
+                "bytes_b64": "//4AAA==",
+                "length": 4
+            }
+        },
+        {
+            "id": "bom-encoding-unknown",
+            "out": {
+                "bom": null,
+                "encoding": null,
+                "bytes_b64": null,
+                "length": null
+            }
+        },
+        {
+            "id": "reader-utf8-bom-skipped-before-quoted-header",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "name",
+                                "Alice"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 1,
+                "input_bom_b64": "77u/"
+            }
+        },
+        {
+            "id": "reader-utf8-bom-included-explicitly",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "﻿id",
+                            "name"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "1",
+                            "Alice"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": "77u/"
+            }
+        },
+        {
+            "id": "reader-output-bom-replaces-input-bom",
+            "out": {
+                "output_b64": "77u/YSxiCjEsMgo=",
+                "input_bom_b64": "77u/",
+                "output_bom_b64": "77u/",
+                "chunks_b64": [
+                    "77u/",
+                    "YSxiCjEsMgo=",
+                    ""
+                ]
+            }
+        },
+        {
+            "id": "info-delimiter-stats-semicolon-wins",
+            "out": {
+                "stats": {
+                    ",": 0,
+                    ";": 12,
+                    "\t": 0,
+                    "|": 0
+                }
+            }
+        },
+        {
+            "id": "info-delimiter-stats-single-column-ignored",
+            "out": {
+                "stats": {
+                    ",": 0,
+                    ";": 0
+                }
+            }
+        },
+        {
+            "id": "charset-iso8859-1-to-utf8-stream",
+            "out": {
+                "header": [
+                    "name",
+                    "city"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Elise"
+                            ],
+                            [
+                                "city",
+                                "Café"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "charset-utf16le-bom-skip-to-utf8-stream",
+            "out": {
+                "header": [
+                    "a",
+                    "b"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "1"
+                            ],
+                            [
+                                "b",
+                                "2"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "charset-utf16be-bom-skip-to-utf8-stream",
+            "out": {
+                "header": [
+                    "a",
+                    "b"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "1"
+                            ],
+                            [
+                                "b",
+                                "2"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "charset-utf32le-bom-skip-to-utf8-stream",
+            "out": {
+                "header": [
+                    "a",
+                    "b"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "1"
+                            ],
+                            [
+                                "b",
+                                "2"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "charset-utf32be-bom-skip-to-utf8-stream",
+            "out": {
+                "header": [
+                    "a",
+                    "b"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "1"
+                            ],
+                            [
+                                "b",
+                                "2"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "charset-record-convert-utf8-to-iso8859-1",
+            "out": {
+                "records_b64": [
+                    [
+                        "Y2Fm6Q==",
+                        "bmHvdmU="
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "swap-delimiter-multibyte-read",
+            "out": {
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "a",
+                            "b",
+                            "c"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "1",
+                            "2",
+                            "3"
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

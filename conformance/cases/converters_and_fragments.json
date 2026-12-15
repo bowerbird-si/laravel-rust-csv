@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "http-headers-ascii-filename",
+      "fn": "http_headers.download",
+      "filename": "report-2026.csv",
+      "content_type": "text/csv; charset=utf-8"
+    },
+    {
+      "id": "http-headers-utf8-filename",
+      "fn": "http_headers.download",
+      "filename": "rapport-été 2026.csv",
+      "content_type": "text/csv"
+    },
+    {
+      "id": "http-headers-quotes-and-percent-filename",
+      "fn": "http_headers.download",
+      "filename": "50% \"quoted\".csv",
+      "content_type": "text/csv"
+    },
+    {
+      "id": "http-headers-empty-filename",
+      "fn": "http_headers.download",
+      "filename": "",
+      "content_type": "text/csv"
+    },
+    {
+      "id": "http-headers-slash-filename-error",
+      "fn": "http_headers.download",
+      "filename": "../evil.csv",
+      "content_type": "text/csv"
+    },
+    {
+      "id": "http-headers-backslash-filename-error",
+      "fn": "http_headers.download",
+      "filename": "dir\\evil.csv",
+      "content_type": "text/csv"
+    },
+    {
+      "id": "http-headers-crlf-content-type-error",
+      "fn": "http_headers.download",
+      "filename": "ok.csv",
+      "content_type": "text/csv\r\nX-Injected: 1"
+    },
+    {
+      "id": "fragment-row-range-and-list",
+      "fn": "fragment.find",
+      "mode": "all",
+      "expression": "row=1;3-4",
+      "input": "r1a,r1b\nr2a,r2b\nr3a,r3b\nr4a,r4b\n"
+    },
+    {
+      "id": "fragment-row-open-end",
+      "fn": "fragment.find",
+      "mode": "first",
+      "expression": "row=2-*",
+      "input": "r1a,r1b\nr2a,r2b\nr3a,r3b\n"
+    },
+    {
+      "id": "fragment-col-range",
+      "fn": "fragment.find",
+      "mode": "first",
+      "expression": "col=2-3",
+      "input": "a,b,c,d\n1,2,3,4\n"
+    },
+    {
+      "id": "fragment-cell-range",
+      "fn": "fragment.find",
+      "mode": "all",
+      "expression": "cell=1,2-2,3",
+      "input": "a,b,c,d\n1,2,3,4\n5,6,7,8\n"
+    },
+    {
+      "id": "fragment-invalid-first-or-fail-error",
+      "fn": "fragment.find",
+      "mode": "first_or_fail",
+      "expression": "invalid=1",
+      "input": "a,b\n1,2\n"
+    },
+    {
+      "id": "html-convert-basic-with-header-footer-and-escaping",
+      "fn": "html.convert",
+      "header_offset": 0,
+      "table_class": "data-table",
+      "table_id": "users",
+      "tr_attr": "data-row",
+      "td_attr": "data-col",
+      "header_record": ["id", "name"],
+      "footer_record": ["total", "2"],
+      "input": "id,name\n1,<script>alert(1)</script>\n2,\"A & B\"\n"
+    },
+    {
+      "id": "json-convert-standard",
+      "fn": "json.convert",
+      "header_offset": 0,
+      "format": "standard",
+      "input": "id,name\n1,Alice\n2,Bob\n"
+    },
+    {
+      "id": "json-convert-ndjson",
+      "fn": "json.convert",
+      "header_offset": 0,
+      "format": "ndjson",
+      "input": "id,name\n1,Alice\n2,Bob\n"
+    },
+    {
+      "id": "json-convert-pretty-indent-2",
+      "fn": "json.convert",
+      "header_offset": 0,
+      "format": "standard",
+      "pretty": true,
+      "indent_size": 2,
+      "input": "id,name\n1,Alice\n"
+    },
+    {
+      "id": "xml-convert-basic-and-escaping",
+      "fn": "xml.convert",
+      "header_offset": 0,
+      "root_element": "records",
+      "record_element": "item",
+      "offset_attr": "offset",
+      "field_element": "field",
+      "column_attr": "name",
+      "input": "id,note\n1,\"<a & b>\"\n"
+    },
+    {
+      "id": "xml-supports-header-valid",
+      "fn": "xml.convert",
+      "check_supports_header": ["id", "first_name"]
+    },
+    {
+      "id": "xml-supports-header-invalid",
+      "fn": "xml.convert",
+      "check_supports_header": ["1invalid", "name"]
+    },
+    {
+      "id": "buffer-insert-update-delete",
+      "fn": "buffer.ops",
+      "header": ["id", "name"],
+      "column_consistency": 2,
+      "ops": [
+        {"op": "insert", "records": [["1", "Alice"], ["2", "Bob"], ["3", "Carol"]]},
+        {"op": "update", "offset": 1, "record": ["2", "Bobby"]},
+        {"op": "delete", "offsets": [0]}
+      ]
+    }
+  ]
+}

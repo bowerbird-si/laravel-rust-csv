@@ -1,0 +1,119 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "writer",
+    "cases": [
+        {
+            "id": "writer-minimal-default",
+            "out": {
+                "bytes": 109,
+                "output": "name,note,amount\nAlice,\"hello, world\",10\nBob,\"she said \"\"hi\"\"\",20\nCarol,\"line1\nline2\",30\nDave,\"has space\",40\n",
+                "output_b64": "bmFtZSxub3RlLGFtb3VudApBbGljZSwiaGVsbG8sIHdvcmxkIiwxMApCb2IsInNoZSBzYWlkICIiaGkiIiIsMjAKQ2Fyb2wsImxpbmUxCmxpbmUyIiwzMApEYXZlLCJoYXMgc3BhY2UiLDQwCg=="
+            }
+        },
+        {
+            "id": "writer-quoting-all",
+            "out": {
+                "bytes": 39,
+                "output": "\"id\",\"name\",\"quote\"\n\"1\",\"Alice\",\"a\"\"b\"\n",
+                "output_b64": "ImlkIiwibmFtZSIsInF1b3RlIgoiMSIsIkFsaWNlIiwiYSIiYiIK"
+            }
+        },
+        {
+            "id": "writer-quoting-none",
+            "out": {
+                "bytes": 12,
+                "output": "a,b,c\n1,2,3\n",
+                "output_b64": "YSxiLGMKMSwyLDMK"
+            }
+        },
+        {
+            "id": "writer-quoting-non-numeric",
+            "out": {
+                "bytes": 56,
+                "output": "\"id\",\"price\",\"name\",\"tabbed_num\"\n1,19.95,\"Widget\",\"42\t\"\n",
+                "output_b64": "ImlkIiwicHJpY2UiLCJuYW1lIiwidGFiYmVkX251bSIKMSwxOS45NSwiV2lkZ2V0IiwiNDIJIgo="
+            }
+        },
+        {
+            "id": "writer-quoting-non-numeric-dot-delimiter-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Quoting::NonNumeric cannot be used with \".\" as delimiter or enclosure."
+            }
+        },
+        {
+            "id": "writer-quoting-escape-only",
+            "out": {
+                "bytes": 20,
+                "output": "a\\,b,c\\\\d,e\\nf,g\\rh\n",
+                "output_b64": "YVwsYixjXFxkLGVcbmYsZ1xyaAo="
+            }
+        },
+        {
+            "id": "writer-quoting-escape-only-empty-escape-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Quoting::EscapeOnly cannot be used with an empty escape character."
+            }
+        },
+        {
+            "id": "writer-custom-delimiter-enclosure-crlf",
+            "out": {
+                "bytes": 47,
+                "output": "name;city\r\nAlice;'Ghent;BE'\r\nBob;'It''s fine'\r\n",
+                "output_b64": "bmFtZTtjaXR5DQpBbGljZTsnR2hlbnQ7QkUnDQpCb2I7J0l0JydzIGZpbmUnDQo="
+            }
+        },
+        {
+            "id": "writer-output-bom-utf8",
+            "out": {
+                "bytes": 18,
+                "output": "﻿id,name\n1,Élodie\n",
+                "output_b64": "77u/aWQsbmFtZQoxLMOJbG9kaWUK"
+            }
+        },
+        {
+            "id": "writer-column-consistency-auto-pass",
+            "out": {
+                "bytes": 12,
+                "output": "a,b\n1,2\n3,4\n",
+                "output_b64": "YSxiCjEsMgozLDQK"
+            }
+        },
+        {
+            "id": "writer-column-consistency-auto-fail",
+            "out": {
+                "error": "CannotInsertRecord",
+                "message": "Record validation failed"
+            }
+        },
+        {
+            "id": "writer-column-consistency-fixed-fail",
+            "out": {
+                "error": "CannotInsertRecord",
+                "message": "Record validation failed"
+            }
+        },
+        {
+            "id": "writer-formatter-and-escape-formula",
+            "out": {
+                "bytes": 42,
+                "output": "name,formula\nAlice,'=SUM(A1:A2)\nBob,'+1+1\n",
+                "output_b64": "bmFtZSxmb3JtdWxhCkFsaWNlLCc9U1VNKEExOkEyKQpCb2IsJysxKzEK"
+            }
+        },
+        {
+            "id": "writer-invalid-flush-threshold-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Writer::setFlushThreshold() expects threshold to be null or a valid integer greater or equal to 1"
+            }
+        }
+    ]
+}

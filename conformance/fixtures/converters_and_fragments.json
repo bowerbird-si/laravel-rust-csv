@@ -1,0 +1,285 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "converters_and_fragments",
+    "cases": [
+        {
+            "id": "http-headers-ascii-filename",
+            "out": {
+                "headers": {
+                    "content-type": "text/csv; charset=utf-8",
+                    "content-transfer-encoding": "binary",
+                    "content-description": "File Transfer",
+                    "content-disposition": "attachment; filename=\"report-2026.csv\""
+                }
+            }
+        },
+        {
+            "id": "http-headers-utf8-filename",
+            "out": {
+                "headers": {
+                    "content-type": "text/csv",
+                    "content-transfer-encoding": "binary",
+                    "content-description": "File Transfer",
+                    "content-disposition": "attachment; filename=\"rapport-t 2026.csv\"; filename*=UTF-8''rapport-%c3%a9t%c3%a9%202026.csv"
+                }
+            }
+        },
+        {
+            "id": "http-headers-quotes-and-percent-filename",
+            "out": {
+                "headers": {
+                    "content-type": "text/csv",
+                    "content-transfer-encoding": "binary",
+                    "content-description": "File Transfer",
+                    "content-disposition": "attachment; filename=\"50 \\\"quoted\\\".csv\"; filename*=UTF-8''50%25%20%22quoted%22.csv"
+                }
+            }
+        },
+        {
+            "id": "http-headers-empty-filename",
+            "out": {
+                "headers": []
+            }
+        },
+        {
+            "id": "http-headers-slash-filename-error",
+            "out": {
+                "error": "InvalidArgumentException",
+                "message": "The filename `../evil.csv` cannot contain the \"/\" or \"\\\" characters."
+            }
+        },
+        {
+            "id": "http-headers-backslash-filename-error",
+            "out": {
+                "error": "InvalidArgumentException",
+                "message": "The filename `dir\\evil.csv` cannot contain the \"/\" or \"\\\" characters."
+            }
+        },
+        {
+            "id": "http-headers-crlf-content-type-error",
+            "out": {
+                "error": "InvalidArgumentException",
+                "message": "The content type must be a non-empty value without CR or LF characters."
+            }
+        },
+        {
+            "id": "fragment-row-range-and-list",
+            "out": {
+                "fragments": [
+                    {
+                        "header": [],
+                        "records": [
+                            {
+                                "offset": 0,
+                                "fields": [
+                                    "r1a",
+                                    "r1b"
+                                ]
+                            },
+                            {
+                                "offset": 2,
+                                "fields": [
+                                    "r3a",
+                                    "r3b"
+                                ]
+                            },
+                            {
+                                "offset": 3,
+                                "fields": [
+                                    "r4a",
+                                    "r4b"
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "fragment-row-open-end",
+            "out": {
+                "found": [
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "r2a",
+                            "r2b"
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields": [
+                            "r3a",
+                            "r3b"
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "fragment-col-range",
+            "out": {
+                "found": [
+                    {
+                        "offset": 0,
+                        "fields_assoc": [
+                            [
+                                "1",
+                                "b"
+                            ],
+                            [
+                                "2",
+                                "c"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "1",
+                                "2"
+                            ],
+                            [
+                                "2",
+                                "3"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "fragment-cell-range",
+            "out": {
+                "fragments": [
+                    {
+                        "header": [],
+                        "records": [
+                            {
+                                "offset": 0,
+                                "fields_assoc": [
+                                    [
+                                        "1",
+                                        "b"
+                                    ],
+                                    [
+                                        "2",
+                                        "c"
+                                    ]
+                                ]
+                            },
+                            {
+                                "offset": 1,
+                                "fields_assoc": [
+                                    [
+                                        "1",
+                                        "2"
+                                    ],
+                                    [
+                                        "2",
+                                        "3"
+                                    ]
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "fragment-invalid-first-or-fail-error",
+            "out": {
+                "error": "FragmentNotFound",
+                "message": "The expression `invalid=1` contains an invalid or an unsupported selection for the tabular data."
+            }
+        },
+        {
+            "id": "html-convert-basic-with-header-footer-and-escaping",
+            "out": {
+                "html": "<table class=\"data-table\" id=\"users\"><thead><tr><th scope=\"col\">id</th><th scope=\"col\">name</th></tr></thead><tfoot><tr><th scope=\"col\">total</th><th scope=\"col\">2</th></tr></tfoot><tbody><tr data-row=\"1\"><td data-col=\"id\">1</td><td data-col=\"name\">&lt;script&gt;alert(1)&lt;/script&gt;</td></tr><tr data-row=\"2\"><td data-col=\"id\">2</td><td data-col=\"name\">A &amp; B</td></tr></tbody></table>"
+            }
+        },
+        {
+            "id": "json-convert-standard",
+            "out": {
+                "json": "[{\"id\":\"1\",\"name\":\"Alice\"},{\"id\":\"2\",\"name\":\"Bob\"}]"
+            }
+        },
+        {
+            "id": "json-convert-ndjson",
+            "out": {
+                "json": "{\"id\":\"1\",\"name\":\"Alice\"}\n{\"id\":\"2\",\"name\":\"Bob\"}\n"
+            }
+        },
+        {
+            "id": "json-convert-pretty-indent-2",
+            "out": {
+                "json": "[\n  {\n    \"id\": \"1\",\n    \"name\": \"Alice\"\n  }\n]"
+            }
+        },
+        {
+            "id": "xml-convert-basic-and-escaping",
+            "out": {
+                "xml": "<records><item offset=\"1\"><field name=\"id\">1</field><field name=\"note\">&lt;a &amp; b&gt;</field></item></records>"
+            }
+        },
+        {
+            "id": "xml-supports-header-valid",
+            "out": {
+                "supports_header": true
+            }
+        },
+        {
+            "id": "xml-supports-header-invalid",
+            "out": {
+                "supports_header": false
+            }
+        },
+        {
+            "id": "buffer-insert-update-delete",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "count": 2,
+                "is_empty": false,
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bobby"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "name",
+                                "Carol"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

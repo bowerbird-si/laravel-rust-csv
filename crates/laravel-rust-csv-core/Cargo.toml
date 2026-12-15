@@ -1,0 +1,29 @@
+[package]
+name = "laravel-rust-csv-core"
+description = "Rust port of league/csv: framework-free RFC 4180 streaming CSV reader, writer, Statement queries, BOM/charset handling, and formula-injection escaping. Community package, not affiliated with Laravel."
+documentation = "https://docs.rs/laravel-rust-csv-core"
+readme = "README.md"
+keywords = ["laravel", "csv", "rfc4180", "league-csv", "parser"]
+categories = ["encoding", "parser-implementations"]
+include = ["src/**", "README.md", "LICENSE", "NOTICE", "Cargo.toml"]
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+encoding_rs.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tempfile = "3"
+
+[lints]
+workspace = true

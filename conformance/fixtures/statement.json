@@ -1,0 +1,644 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "statement",
+    "cases": [
+        {
+            "id": "statement-offset-limit",
+            "out": {
+                "header": [
+                    "id",
+                    "name",
+                    "score"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ],
+                            [
+                                "score",
+                                "75"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "name",
+                                "Carol"
+                            ],
+                            [
+                                "score",
+                                "85"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-invalid-offset-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Statement::offset() expects the submitted offset to be a positive integer or 0, -1 given"
+            }
+        },
+        {
+            "id": "statement-invalid-limit-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Statement::limit() expects the limit to be greater or equal to -1, -2 given."
+            }
+        },
+        {
+            "id": "statement-where-equals-and-not-equals",
+            "out": {
+                "header": [
+                    "id",
+                    "role",
+                    "status"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "role",
+                                "admin"
+                            ],
+                            [
+                                "status",
+                                "active"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "role",
+                                "user"
+                            ],
+                            [
+                                "status",
+                                "active"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-where-or-and-xor-and-not",
+            "out": {
+                "header": [
+                    "id",
+                    "dept",
+                    "tier"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "dept",
+                                "sales"
+                            ],
+                            [
+                                "tier",
+                                "silver"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 1
+            }
+        },
+        {
+            "id": "statement-where-xor",
+            "out": {
+                "header": [
+                    "id",
+                    "a",
+                    "b"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "a",
+                                "yes"
+                            ],
+                            [
+                                "b",
+                                "no"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "a",
+                                "no"
+                            ],
+                            [
+                                "b",
+                                "yes"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-where-ordering-and-between",
+            "out": {
+                "header": [
+                    "id",
+                    "code"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "code",
+                                "20"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "code",
+                                "30"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 4,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "4"
+                            ],
+                            [
+                                "code",
+                                "40"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 3
+            }
+        },
+        {
+            "id": "statement-where-not-between",
+            "out": {
+                "header": [
+                    "id",
+                    "code"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "code",
+                                "10"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 5,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "5"
+                            ],
+                            [
+                                "code",
+                                "50"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-where-in-and-not-in",
+            "out": {
+                "header": [
+                    "id",
+                    "city"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "city",
+                                "Brussels"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "city",
+                                "Ghent"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-where-string-ops",
+            "out": {
+                "header": [
+                    "id",
+                    "email"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "email",
+                                "alice@example.test"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 1
+            }
+        },
+        {
+            "id": "statement-where-regexp-and-not-regexp",
+            "out": {
+                "header": [
+                    "id",
+                    "sku"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "sku",
+                                "AB-100"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 1
+            }
+        },
+        {
+            "id": "statement-where-two-columns",
+            "out": {
+                "header": [
+                    "id",
+                    "min_v",
+                    "max_v"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "min_v",
+                                "10"
+                            ],
+                            [
+                                "max_v",
+                                "20"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "min_v",
+                                "15"
+                            ],
+                            [
+                                "max_v",
+                                "15"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-where-offset",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "name",
+                                "Carol"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-order-by-multi-column",
+            "out": {
+                "header": [
+                    "id",
+                    "dept",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "dept",
+                                "eng"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "dept",
+                                "eng"
+                            ],
+                            [
+                                "name",
+                                "Alice"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "dept",
+                                "sales"
+                            ],
+                            [
+                                "name",
+                                "Carol"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 4,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "4"
+                            ],
+                            [
+                                "dept",
+                                "sales"
+                            ],
+                            [
+                                "name",
+                                "Alice"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 4
+            }
+        },
+        {
+            "id": "statement-combined-pipeline",
+            "out": {
+                "header": [
+                    "name",
+                    "id"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Dave"
+                            ],
+                            [
+                                "id",
+                                "1"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 5,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Eve"
+                            ],
+                            [
+                                "id",
+                                "5"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "statement-select-all-except",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "name",
+                                "Alice"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2
+            }
+        },
+        {
+            "id": "comparison-aliases-eq",
+            "out": {
+                "matched": "Equals",
+                "value": "="
+            }
+        },
+        {
+            "id": "comparison-aliases-neq",
+            "out": {
+                "matched": "NotEquals",
+                "value": "!="
+            }
+        },
+        {
+            "id": "comparison-aliases-not-contain",
+            "out": {
+                "matched": "NotContain",
+                "value": "NCONTAIN"
+            }
+        },
+        {
+            "id": "comparison-aliases-unknown",
+            "out": {
+                "matched": null,
+                "value": null
+            }
+        }
+    ]
+}

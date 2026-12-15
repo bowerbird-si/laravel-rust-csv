@@ -1,0 +1,910 @@
+{
+    "generated_by": {
+        "generator": "conformance/php/generate.php",
+        "php": "8.5.12",
+        "packages": {
+            "league/csv": "9.31.1"
+        }
+    },
+    "group": "reader",
+    "cases": [
+        {
+            "id": "reader-basic-lf",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "alice",
+                            "alice@example.test",
+                            "30"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "bob",
+                            "bob@example.test",
+                            "25"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-basic-crlf-no-trailing-newline",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "one",
+                            "two",
+                            "three"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "four",
+                            "five",
+                            "six"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-quoting-commas-and-doubled-quotes",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "hello, world",
+                            "she said \"hi\"",
+                            "plain"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "",
+                            "a,b,c",
+                            "\"quoted\""
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-embedded-newlines-lf-and-crlf",
+            "out": {
+                "header": [
+                    "id",
+                    "note"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "note",
+                                "line one\nline two"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "note",
+                                "line a\r\nline b\r\nline c"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-custom-delimiter-semicolon",
+            "out": {
+                "header": [
+                    "name",
+                    "city",
+                    "amount"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Alice"
+                            ],
+                            [
+                                "city",
+                                "Brussels"
+                            ],
+                            [
+                                "amount",
+                                "12,50"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Bob"
+                            ],
+                            [
+                                "city",
+                                "Ghent;BE"
+                            ],
+                            [
+                                "amount",
+                                "9,99"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-custom-delimiter-tab-and-single-quote-enclosure",
+            "out": {
+                "header": [
+                    "col1",
+                    "col2",
+                    "col3"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "col1",
+                                "tab\there"
+                            ],
+                            [
+                                "col2",
+                                "it's ok"
+                            ],
+                            [
+                                "col3",
+                                "plain"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 1,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-escape-backslash-vs-rfc4180-empty",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "a\\\"b",
+                            "c"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "trailing\\\",next\n"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-escape-rfc4180-backslash-literal",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "trailing\\",
+                            "next"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "a\"b",
+                            "c"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-empty-records-skipped-by-default",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "a",
+                            "b"
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields": [
+                            "c",
+                            "d"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-empty-records-included",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "a",
+                            "b"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": []
+                    },
+                    {
+                        "offset": 2,
+                        "fields": [
+                            "c",
+                            "d"
+                        ]
+                    }
+                ],
+                "count": 3,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-empty-fields-and-empty-input",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "",
+                            "a",
+                            "",
+                            "b",
+                            ""
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "",
+                            "",
+                            "",
+                            ""
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-completely-empty-input",
+            "out": {
+                "header": [],
+                "records": [],
+                "count": 0,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-malformed-jagged-rows-with-header",
+            "out": {
+                "header": [
+                    "a",
+                    "b",
+                    "c"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "1"
+                            ],
+                            [
+                                "b",
+                                null
+                            ],
+                            [
+                                "c",
+                                null
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "2"
+                            ],
+                            [
+                                "b",
+                                "3"
+                            ],
+                            [
+                                "c",
+                                "4"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "a",
+                                "6"
+                            ],
+                            [
+                                "b",
+                                "7"
+                            ],
+                            [
+                                "c",
+                                null
+                            ]
+                        ]
+                    }
+                ],
+                "count": 3,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-malformed-unclosed-quote-at-eof",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "a",
+                            "b"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "1",
+                            "unclosed field\nstill inside"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-malformed-stray-quote-in-unquoted-field",
+            "out": {
+                "header": [],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields": [
+                            "foo\"bar",
+                            "baz"
+                        ]
+                    },
+                    {
+                        "offset": 1,
+                        "fields": [
+                            "1",
+                            "2"
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-utf8-multibyte-and-emoji",
+            "out": {
+                "header": [
+                    "name",
+                    "city",
+                    "note"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "Élodie"
+                            ],
+                            [
+                                "city",
+                                "Bruxelles"
+                            ],
+                            [
+                                "note",
+                                "café ☕"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "name",
+                                "太郎"
+                            ],
+                            [
+                                "city",
+                                "東京"
+                            ],
+                            [
+                                "note",
+                                "日本語,テスト"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-header-offset-nonzero",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 0,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "meta"
+                            ],
+                            [
+                                "name",
+                                "ignored"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "name",
+                                "Alice"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ]
+                        ]
+                    }
+                ],
+                "count": 3,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-custom-header-override",
+            "out": {
+                "header": [
+                    "x",
+                    "y",
+                    "z"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "col_a",
+                                "1"
+                            ],
+                            [
+                                "col_b",
+                                "2"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "col_a",
+                                "4"
+                            ],
+                            [
+                                "col_b",
+                                null
+                            ]
+                        ]
+                    }
+                ],
+                "count": 2,
+                "input_bom_b64": ""
+            }
+        },
+        {
+            "id": "reader-header-duplicate-error",
+            "out": {
+                "error": "SyntaxError",
+                "message": "The header record contains duplicate column names."
+            }
+        },
+        {
+            "id": "reader-header-not-found-error",
+            "out": {
+                "error": "SyntaxError",
+                "message": "The header record does not exist or is empty at offset: `5`"
+            }
+        },
+        {
+            "id": "reader-header-negative-offset-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\Reader::setHeaderOffset() expects header offset to be greater or equal to 0; `-1` given."
+            }
+        },
+        {
+            "id": "reader-invalid-delimiter-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\AbstractCsv::setDelimiter() expects delimiter to be a single character; `::` given."
+            }
+        },
+        {
+            "id": "reader-invalid-enclosure-error",
+            "out": {
+                "error": "InvalidArgument",
+                "message": "League\\Csv\\AbstractCsv::setEnclosure() expects enclosure to be a single character; `\"\"` given."
+            }
+        },
+        {
+            "id": "reader-accessor-first",
+            "out": {
+                "record": {
+                    "id": "1",
+                    "name": "Alice"
+                }
+            }
+        },
+        {
+            "id": "reader-accessor-last",
+            "out": {
+                "record": {
+                    "id": "3",
+                    "name": "Carol"
+                }
+            }
+        },
+        {
+            "id": "reader-accessor-nth",
+            "out": {
+                "record": {
+                    "id": "2",
+                    "name": "Bob"
+                }
+            }
+        },
+        {
+            "id": "reader-accessor-nth-out-of-bounds",
+            "out": {
+                "record": []
+            }
+        },
+        {
+            "id": "reader-accessor-value-by-name-and-negative-index",
+            "out": {
+                "value": "admin"
+            }
+        },
+        {
+            "id": "reader-accessor-fetch-column-by-name",
+            "out": {
+                "values": [
+                    [
+                        1,
+                        "Alice"
+                    ],
+                    [
+                        2,
+                        "Bob"
+                    ],
+                    [
+                        3,
+                        "Carol"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "reader-accessor-fetch-pairs",
+            "out": {
+                "pairs": [
+                    [
+                        "1",
+                        "Alice"
+                    ],
+                    [
+                        "2",
+                        "Bob"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "reader-accessor-count",
+            "out": {
+                "count": 3
+            }
+        },
+        {
+            "id": "reader-accessor-chunk-by",
+            "out": {
+                "chunks": [
+                    [
+                        {
+                            "offset": 0,
+                            "fields_assoc": [
+                                [
+                                    "id",
+                                    "1"
+                                ],
+                                [
+                                    "name",
+                                    "Alice"
+                                ]
+                            ]
+                        },
+                        {
+                            "offset": 1,
+                            "fields_assoc": [
+                                [
+                                    "id",
+                                    "2"
+                                ],
+                                [
+                                    "name",
+                                    "Bob"
+                                ]
+                            ]
+                        }
+                    ],
+                    [
+                        {
+                            "offset": 0,
+                            "fields_assoc": [
+                                [
+                                    "id",
+                                    "3"
+                                ],
+                                [
+                                    "name",
+                                    "Carol"
+                                ]
+                            ]
+                        }
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "reader-transform-map-header",
+            "out": {
+                "header": [
+                    "user_id",
+                    "full_name"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "user_id",
+                                "1"
+                            ],
+                            [
+                                "full_name",
+                                "Alice"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "user_id",
+                                "2"
+                            ],
+                            [
+                                "full_name",
+                                "Bob"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "reader-transform-select-and-reorder",
+            "out": {
+                "header": [
+                    "role",
+                    "id"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "role",
+                                "admin"
+                            ],
+                            [
+                                "id",
+                                "1"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "role",
+                                "user"
+                            ],
+                            [
+                                "id",
+                                "2"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "reader-transform-select-all-except",
+            "out": {
+                "header": [
+                    "id",
+                    "role"
+                ],
+                "records": [
+                    {
+                        "offset": 1,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "1"
+                            ],
+                            [
+                                "role",
+                                "admin"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "role",
+                                "user"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        },
+        {
+            "id": "reader-transform-slice",
+            "out": {
+                "header": [
+                    "id",
+                    "name"
+                ],
+                "records": [
+                    {
+                        "offset": 2,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "2"
+                            ],
+                            [
+                                "name",
+                                "Bob"
+                            ]
+                        ]
+                    },
+                    {
+                        "offset": 3,
+                        "fields_assoc": [
+                            [
+                                "id",
+                                "3"
+                            ],
+                            [
+                                "name",
+                                "Carol"
+                            ]
+                        ]
+                    }
+                ]
+            }
+        }
+    ]
+}

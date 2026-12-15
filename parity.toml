@@ -5,14 +5,14 @@ schema = 1
 [upstream]
 package = "league/csv"
 version = "9.31.1"
-commit = "e12434c912f478c5f5751ddcdfd2389326bf0aa0"     # the full commit SHA of that release
+commit = "e12434c912f478c5f5751ddcdfd2389326bf0aa0"
 license = "MIT"
 url = "https://github.com/thephpleague/csv"
 
 [environment]
 # The normative PHP environment, pinned by digest. Fixtures generated elsewhere are not committed.
-image = "dunglas/frankenphp:1.13.1-php8.4-bookworm@sha256:433c1d21d37e256069cd65fbb475cc0d2f75240e49a20584712bbe155b033814"
-php = "8.4"
+image = "dunglas/frankenphp:1.13.1-php8.5-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de"
+php = "8.5"
 
 [environment.packages]
 "league/csv" = "9.31.1"
@@ -23,19 +23,505 @@ command = "conformance/generate.sh"
 outputs = ["conformance/fixtures"]
 
 [fixtures]
-count = 0
+count = 118
 source = "self"
 
 [parity]
 level = "partial"
 verified = 2026-12-15
 
-# One row per upstream ability, all `planned` at first. Mark at least one row core = true.
-# A covered ability names specific tests or cases, for example:
-# tests = ["tests/limit.rs::multibyte_ellipsis", "conformance/cases/str.json#limit-multibyte"]
-# See the php-parity skill.
+# ---------------------------------------------------------------------------
+# Reader: RFC 4180 streaming CSV parsing and header mapping
+# ---------------------------------------------------------------------------
+
 [[ability]]
-id = "example"
-upstream = "Replace with the first ability of league/csv"
+id = "reader.parse_rfc4180"
+upstream = "Reader::fromString/fromPath/fromStream/getRecords() RFC 4180 parsing (quoting, doubled quotes, embedded newlines, CRLF/LF)"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_rfc4180_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-basic-lf",
+  "conformance/fixtures/reader.json#reader-basic-crlf-no-trailing-newline",
+  "conformance/fixtures/reader.json#reader-quoting-commas-and-doubled-quotes",
+  "conformance/fixtures/reader.json#reader-embedded-newlines-lf-and-crlf",
+  "conformance/fixtures/reader.json#reader-utf8-multibyte-and-emoji",
+]
+
+[[ability]]
+id = "reader.controls"
+upstream = "AbstractCsv::setDelimiter/setEnclosure/setEscape() custom controls and validation"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_controls_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-custom-delimiter-semicolon",
+  "conformance/fixtures/reader.json#reader-custom-delimiter-tab-and-single-quote-enclosure",
+  "conformance/fixtures/reader.json#reader-escape-backslash-vs-rfc4180-empty",
+  "conformance/fixtures/reader.json#reader-escape-rfc4180-backslash-literal",
+  "conformance/fixtures/reader.json#reader-invalid-delimiter-error",
+  "conformance/fixtures/reader.json#reader-invalid-enclosure-error",
+]
+
+[[ability]]
+id = "reader.empty_records"
+upstream = "Reader::skipEmptyRecords() (default) and Reader::includeEmptyRecords()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_empty_records_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-empty-records-skipped-by-default",
+  "conformance/fixtures/reader.json#reader-empty-records-included",
+  "conformance/fixtures/reader.json#reader-empty-fields-and-empty-input",
+  "conformance/fixtures/reader.json#reader-completely-empty-input",
+]
+
+[[ability]]
+id = "reader.malformed_rows"
+upstream = "Reader handling of jagged rows, unclosed quotes at EOF, and stray quotes in unquoted fields"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_malformed_rows_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-malformed-jagged-rows-with-header",
+  "conformance/fixtures/reader.json#reader-malformed-unclosed-quote-at-eof",
+  "conformance/fixtures/reader.json#reader-malformed-stray-quote-in-unquoted-field",
+]
+
+[[ability]]
+id = "reader.header_mapping"
+upstream = "Reader::setHeaderOffset/getHeader/getRecords($header) including duplicate/missing header SyntaxError"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_header_mapping_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-header-offset-nonzero",
+  "conformance/fixtures/reader.json#reader-custom-header-override",
+  "conformance/fixtures/reader.json#reader-header-duplicate-error",
+  "conformance/fixtures/reader.json#reader-header-not-found-error",
+  "conformance/fixtures/reader.json#reader-header-negative-offset-error",
+]
+
+[[ability]]
+id = "reader.accessors"
+upstream = "Reader::first/last/nth/value/count/fetchColumn/fetchPairs/chunkBy()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_accessors_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-accessor-first",
+  "conformance/fixtures/reader.json#reader-accessor-last",
+  "conformance/fixtures/reader.json#reader-accessor-nth",
+  "conformance/fixtures/reader.json#reader-accessor-nth-out-of-bounds",
+  "conformance/fixtures/reader.json#reader-accessor-value-by-name-and-negative-index",
+  "conformance/fixtures/reader.json#reader-accessor-fetch-column-by-name",
+  "conformance/fixtures/reader.json#reader-accessor-fetch-pairs",
+  "conformance/fixtures/reader.json#reader-accessor-count",
+  "conformance/fixtures/reader.json#reader-accessor-chunk-by",
+]
+
+[[ability]]
+id = "reader.transforms"
+upstream = "Reader::mapHeader/select/selectAllExcept/filter/slice/sorted/each/exists/reduce/map()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_transforms_matches_php_fixtures",
+  "conformance/fixtures/reader.json#reader-transform-map-header",
+  "conformance/fixtures/reader.json#reader-transform-select-and-reorder",
+  "conformance/fixtures/reader.json#reader-transform-select-all-except",
+  "conformance/fixtures/reader.json#reader-transform-slice",
+  "crates/laravel-rust-csv-core/tests/security.rs::reader_callback_transforms",
+]
+
+[[ability]]
+id = "reader.chunk_and_to_string"
+upstream = "AbstractCsv::chunk() and toString() with BOM stripping and output BOM replacement"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_chunk_and_to_string_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#reader-output-bom-replaces-input-bom",
+]
+
+[[ability]]
+id = "reader.limits"
+upstream = "Stream::setMaxLineLen() and bounded input/field/record/row limits"
+status = "diverged"
+core = true
+reason = "Rust enforces bounded default Limits (max field, record, column count, record count, input size, and sort buffer) on untrusted inputs instead of PHP's unbounded defaults; trusted batch jobs can opt in to Limits::unlimited()."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::parser_enforces_all_limits",
+]
+
+# ---------------------------------------------------------------------------
+# Writer: RFC 4180 streaming CSV writing, quoting, validation, formatters
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "writer.insert"
+upstream = "Writer::insertOne/insertAll/setEndOfLine/setFlushThreshold()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::writer_insert_and_quoting_matches_php_fixtures",
+  "conformance/fixtures/writer.json#writer-minimal-default",
+  "conformance/fixtures/writer.json#writer-custom-delimiter-enclosure-crlf",
+  "conformance/fixtures/writer.json#writer-invalid-flush-threshold-error",
+]
+
+[[ability]]
+id = "writer.quoting"
+upstream = "Writer::setQuoting(Quoting::Minimal|All|None|NonNumeric|EscapeOnly)"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::writer_insert_and_quoting_matches_php_fixtures",
+  "conformance/fixtures/writer.json#writer-quoting-all",
+  "conformance/fixtures/writer.json#writer-quoting-none",
+  "conformance/fixtures/writer.json#writer-quoting-non-numeric",
+  "conformance/fixtures/writer.json#writer-quoting-non-numeric-dot-delimiter-error",
+  "conformance/fixtures/writer.json#writer-quoting-escape-only",
+  "conformance/fixtures/writer.json#writer-quoting-escape-only-empty-escape-error",
+]
+
+[[ability]]
+id = "writer.column_consistency"
+upstream = "ColumnConsistency validator (auto-detect and fixed column count) and CannotInsertRecord"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::writer_column_consistency_and_formatters_matches_php_fixtures",
+  "conformance/fixtures/writer.json#writer-column-consistency-auto-pass",
+  "conformance/fixtures/writer.json#writer-column-consistency-auto-fail",
+  "conformance/fixtures/writer.json#writer-column-consistency-fixed-fail",
+]
+
+[[ability]]
+id = "writer.formatters_and_validators"
+upstream = "AbstractCsv::addFormatter() and Writer::addValidator() pipeline"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::writer_column_consistency_and_formatters_matches_php_fixtures",
+  "conformance/fixtures/writer.json#writer-column-consistency-auto-pass",
+  "conformance/fixtures/writer.json#writer-column-consistency-auto-fail",
+  "conformance/fixtures/writer.json#writer-column-consistency-fixed-fail",
+  "conformance/fixtures/writer.json#writer-formatter-and-escape-formula",
+]
+
+# ---------------------------------------------------------------------------
+# Formula-injection escaping
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "escape_formula.default"
+upstream = "EscapeFormula::escapeRecord/unescapeRecord/getSpecialCharacters/getEscape()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::escape_formula_matches_php_fixtures",
+  "conformance/fixtures/escape_formula.json#escape-formula-default-triggers",
+  "conformance/fixtures/escape_formula.json#escape-formula-safe-values-unchanged",
+  "conformance/fixtures/escape_formula.json#escape-formula-leading-escape-char-doubled",
+  "conformance/fixtures/escape_formula.json#escape-formula-unescape-roundtrip",
+  "conformance/fixtures/escape_formula.json#escape-formula-custom-escape-and-special-chars",
+  "conformance/fixtures/escape_formula.json#escape-formula-invalid-multi-char-special-error",
+]
+
+[[ability]]
+id = "escape_formula.strict"
+upstream = "Spreadsheet formula-injection hardening for leading whitespace/newline variants and web exports"
+status = "diverged"
+core = true
+reason = "EscapeFormula::new() matches league/csv 9.31.1 exactly, while EscapeFormula::strict() additionally neutralizes leading ASCII whitespace before formula triggers and the Laravel adapter enables formula escaping by default on CSV downloads and streams."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::strict_formula_guards_spreadsheet_whitespace",
+]
+
+# ---------------------------------------------------------------------------
+# BOM, delimiter detection, charset conversion, delimiter swapping
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "bom.detect_and_encoding"
+upstream = "Bom::tryFromSequence/fromSequence/tryFromEncoding/fromEncoding/length/encoding/isUtf8/isUtf16/isUtf32"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::bom_detect_and_encoding_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#bom-detect-utf8",
+  "conformance/fixtures/bom_charset.json#bom-detect-utf16-be",
+  "conformance/fixtures/bom_charset.json#bom-detect-utf16-le",
+  "conformance/fixtures/bom_charset.json#bom-detect-utf32-be",
+  "conformance/fixtures/bom_charset.json#bom-detect-utf32-le-disambiguated-from-utf16-le",
+  "conformance/fixtures/bom_charset.json#bom-detect-none",
+  "conformance/fixtures/bom_charset.json#bom-encoding-utf8-alias",
+  "conformance/fixtures/bom_charset.json#bom-encoding-utf16-default-be",
+  "conformance/fixtures/bom_charset.json#bom-encoding-utf32-le",
+  "conformance/fixtures/bom_charset.json#bom-encoding-unknown",
+]
+
+[[ability]]
+id = "bom.reader_and_writer"
+upstream = "AbstractCsv::getInputBOM/skipInputBOM/includeInputBOM/setOutputBOM/getOutputBOM()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::reader_bom_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#reader-utf8-bom-skipped-before-quoted-header",
+  "conformance/fixtures/bom_charset.json#reader-utf8-bom-included-explicitly",
+  "crates/laravel-rust-csv-core/tests/conformance.rs::writer_output_bom_matches_php_fixtures",
+  "conformance/fixtures/writer.json#writer-output-bom-utf8",
+]
+
+[[ability]]
+id = "info.delimiter_stats"
+upstream = "Info::getDelimiterStats() / delimiter_detect()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::info_delimiter_stats_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#info-delimiter-stats-semicolon-wins",
+  "conformance/fixtures/bom_charset.json#info-delimiter-stats-single-column-ignored",
+]
+
+[[ability]]
+id = "charset.converter"
+upstream = "CharsetConverter input/output encoding conversion and BOM-skipping transcoding (UTF-8, UTF-16, UTF-32, ISO-8859-1, Windows-1252)"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::charset_converter_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#charset-iso8859-1-to-utf8-stream",
+  "conformance/fixtures/bom_charset.json#charset-utf16le-bom-skip-to-utf8-stream",
+  "conformance/fixtures/bom_charset.json#charset-utf16be-bom-skip-to-utf8-stream",
+  "conformance/fixtures/bom_charset.json#charset-utf32le-bom-skip-to-utf8-stream",
+  "conformance/fixtures/bom_charset.json#charset-utf32be-bom-skip-to-utf8-stream",
+  "conformance/fixtures/bom_charset.json#charset-record-convert-utf8-to-iso8859-1",
+]
+
+[[ability]]
+id = "swap_delimiter"
+upstream = "SwapDelimiter multi-byte and alternate delimiter translation"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::swap_delimiter_matches_php_fixtures",
+  "conformance/fixtures/bom_charset.json#swap-delimiter-multibyte-read",
+]
+
+# ---------------------------------------------------------------------------
+# Statement queries and ResultSet
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "statement.offset_limit"
+upstream = "Statement::offset() and Statement::limit()"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
+  "conformance/fixtures/statement.json#statement-offset-limit",
+  "conformance/fixtures/statement.json#statement-invalid-offset-error",
+  "conformance/fixtures/statement.json#statement-invalid-limit-error",
+]
+
+[[ability]]
+id = "statement.where_predicates"
+upstream = "Statement::where/andWhere/orWhere/whereNot/xorWhere, column-to-column, and offset predicates"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
+  "conformance/fixtures/statement.json#statement-where-equals-and-not-equals",
+  "conformance/fixtures/statement.json#statement-where-or-and-xor-and-not",
+  "conformance/fixtures/statement.json#statement-where-xor",
+  "conformance/fixtures/statement.json#statement-where-ordering-and-between",
+  "conformance/fixtures/statement.json#statement-where-not-between",
+  "conformance/fixtures/statement.json#statement-where-in-and-not-in",
+  "conformance/fixtures/statement.json#statement-where-string-ops",
+  "conformance/fixtures/statement.json#statement-where-regexp-and-not-regexp",
+  "conformance/fixtures/statement.json#statement-where-two-columns",
+  "conformance/fixtures/statement.json#statement-where-offset",
+]
+
+[[ability]]
+id = "statement.comparisons"
+upstream = "Query\\Constraint\\Comparison all 16 operators and tryFromOperator/fromOperator aliases"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
+  "conformance/fixtures/statement.json#statement-where-equals-and-not-equals",
+  "conformance/fixtures/statement.json#statement-where-or-and-xor-and-not",
+  "conformance/fixtures/statement.json#statement-where-xor",
+  "conformance/fixtures/statement.json#statement-where-ordering-and-between",
+  "conformance/fixtures/statement.json#statement-where-not-between",
+  "conformance/fixtures/statement.json#statement-where-in-and-not-in",
+  "conformance/fixtures/statement.json#statement-where-string-ops",
+  "conformance/fixtures/statement.json#statement-where-regexp-and-not-regexp",
+  "conformance/fixtures/statement.json#statement-where-two-columns",
+  "conformance/fixtures/statement.json#statement-where-offset",
+  "conformance/fixtures/statement.json#comparison-aliases-eq",
+  "conformance/fixtures/statement.json#comparison-aliases-neq",
+  "conformance/fixtures/statement.json#comparison-aliases-not-contain",
+  "conformance/fixtures/statement.json#comparison-aliases-unknown",
+]
+
+[[ability]]
+id = "statement.order_by"
+upstream = "Statement::orderBy/orderByAsc/orderByDesc() single and multi-column sorting"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
+  "conformance/fixtures/statement.json#statement-order-by-multi-column",
+  "conformance/fixtures/statement.json#statement-combined-pipeline",
+]
+
+[[ability]]
+id = "statement.select_and_when"
+upstream = "Statement::select/selectAllExcept/when/process() and ResultSet"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
+  "conformance/fixtures/statement.json#statement-combined-pipeline",
+  "conformance/fixtures/statement.json#statement-select-all-except",
+  "crates/laravel-rust-csv-core/tests/security.rs::conditional_query_and_ndjson_layouts",
+]
+
+# ---------------------------------------------------------------------------
+# Converters, RFC 7111 fragments, Buffer, HTTP download & uploads
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "http.download_headers"
+upstream = "HttpHeaders::forFileDownload() and AbstractCsv::download() RFC 6266 headers"
+status = "covered"
+core = true
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::http_headers_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-ascii-filename",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-utf8-filename",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-quotes-and-percent-filename",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-empty-filename",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-slash-filename-error",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-backslash-filename-error",
+  "conformance/fixtures/converters_and_fragments.json#http-headers-crlf-content-type-error",
+]
+
+[[ability]]
+id = "fragment.finder"
+upstream = "FragmentFinder::findAll/findFirst/findFirstOrFail() and Reader::matching* (RFC 7111 row/col/cell)"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::fragment_finder_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#fragment-row-range-and-list",
+  "conformance/fixtures/converters_and_fragments.json#fragment-row-open-end",
+  "conformance/fixtures/converters_and_fragments.json#fragment-col-range",
+  "conformance/fixtures/converters_and_fragments.json#fragment-cell-range",
+  "conformance/fixtures/converters_and_fragments.json#fragment-invalid-first-or-fail-error",
+]
+
+[[ability]]
+id = "converter.html"
+upstream = "HTMLConverter::convert/table/tr/td/formatter/when()"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::converters_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#html-convert-basic-with-header-footer-and-escaping",
+]
+
+[[ability]]
+id = "converter.json"
+upstream = "JsonConverter::encode/format(Standard|NdJson|NdJsonHeader|NdJsonHeaderLess)/withPrettyPrint/formatter()"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::converters_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#json-convert-standard",
+  "conformance/fixtures/converters_and_fragments.json#json-convert-ndjson",
+  "conformance/fixtures/converters_and_fragments.json#json-convert-pretty-indent-2",
+]
+
+[[ability]]
+id = "converter.xml"
+upstream = "XMLConverter::import/supportsHeader/rootElement/recordElement/fieldElement/formatter()"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::converters_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#xml-convert-basic-and-escaping",
+  "conformance/fixtures/converters_and_fragments.json#xml-supports-header-valid",
+  "conformance/fixtures/converters_and_fragments.json#xml-supports-header-invalid",
+]
+
+[[ability]]
+id = "buffer.table"
+upstream = "Buffer::from/insert/update/delete/truncate/addValidator/addFormatter()"
+status = "covered"
+core = false
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::buffer_matches_php_fixtures",
+  "conformance/fixtures/converters_and_fragments.json#buffer-insert-update-delete",
+]
+
+[[ability]]
+id = "laravel.http_responses"
+upstream = "Laravel download and streaming CSV HTTP responses (CsvDownload, CsvStream)"
 status = "planned"
 core = true
+
+[[ability]]
+id = "laravel.request_uploads"
+upstream = "Laravel request UploadedFile CSV reader with bounded security limits (CsvUpload, CsvConfig, CsvServiceProvider)"
+status = "planned"
+core = true
+
+# ---------------------------------------------------------------------------
+# PHP-specific runtime/engine mechanics (deliberately diverged)
+# ---------------------------------------------------------------------------
+
+[[ability]]
+id = "stream.php_filters"
+upstream = "StreamFilter, CallbackStreamFilter, EncloseField, RFC4180Field PHP php_user_filter registration"
+status = "diverged"
+core = false
+reason = "Rust uses composable Read/Write adapters, Quoting modes, and CharsetConverter instead of PHP stream_filter_register hooks."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::transcoding_and_swapping_use_rust_adapters",
+]
+
+[[ability]]
+id = "serializer.denormalizer"
+upstream = "Serializer\\Denormalizer, #[MapCell], #[MapRecord], TypeFormatter, EnumFormatter PHP reflection mapping"
+status = "diverged"
+core = false
+reason = "Rust deserializes CSV records into strongly-typed structs with serde (Reader::deserialize_records) rather than runtime PHP reflection attributes."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::serde_maps_named_and_positional_records",
+]
+
+[[ability]]
+id = "schema.inference"
+upstream = "Schema\\Inspector and Schema\\*Field dynamic PHP type inference"
+status = "diverged"
+core = false
+reason = "Rust relies on static types and serde deserialization rather than runtime heuristic PHP type inference."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::serde_maps_named_and_positional_records",
+]
+
+[[ability]]
+id = "rdbms.result"
+upstream = "RdbmsResult::columnNames/rows() for PHP PDOStatement, mysqli_result, PgSql\\Result, SQLite3Result"
+status = "diverged"
+core = false
+reason = "PHP database driver result handles do not exist in Rust; callers pass iterators or serializable structs from laravel-rust database queries."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::buffer_uses_rust_record_iterators",
+]

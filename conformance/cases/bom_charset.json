@@ -1,0 +1,154 @@
+{
+  "cases": [
+    {
+      "id": "bom-detect-utf8",
+      "fn": "bom.detect",
+      "input_b64": "77u/YSxi"
+    },
+    {
+      "id": "bom-detect-utf16-be",
+      "fn": "bom.detect",
+      "input_b64": "/v8AYQ=="
+    },
+    {
+      "id": "bom-detect-utf16-le",
+      "fn": "bom.detect",
+      "input_b64": "//5hAA=="
+    },
+    {
+      "id": "bom-detect-utf32-be",
+      "fn": "bom.detect",
+      "input_b64": "AAD+/wAAAGI="
+    },
+    {
+      "id": "bom-detect-utf32-le-disambiguated-from-utf16-le",
+      "fn": "bom.detect",
+      "input_b64": "//4AAABhAAAA"
+    },
+    {
+      "id": "bom-detect-none",
+      "fn": "bom.detect",
+      "input": "hello,world"
+    },
+    {
+      "id": "bom-encoding-utf8-alias",
+      "fn": "bom.encoding",
+      "encoding": "utf_8"
+    },
+    {
+      "id": "bom-encoding-utf16-default-be",
+      "fn": "bom.encoding",
+      "encoding": "UTF-16"
+    },
+    {
+      "id": "bom-encoding-utf32-le",
+      "fn": "bom.encoding",
+      "encoding": "utf-32-le"
+    },
+    {
+      "id": "bom-encoding-unknown",
+      "fn": "bom.encoding",
+      "encoding": "ISO-8859-1"
+    },
+    {
+      "id": "reader-utf8-bom-skipped-before-quoted-header",
+      "fn": "reader.records",
+      "header_offset": 0,
+      "escape": "",
+      "input_b64": "77u/ImlkIiwibmFtZSIKMSwiQWxpY2UiCg=="
+    },
+    {
+      "id": "reader-utf8-bom-included-explicitly",
+      "fn": "reader.records",
+      "include_input_bom": true,
+      "escape": "",
+      "input_b64": "77u/aWQsbmFtZQoxLEFsaWNlCg=="
+    },
+    {
+      "id": "reader-output-bom-replaces-input-bom",
+      "fn": "reader.to_string",
+      "output_bom": "UTF-8",
+      "chunk_size": 8,
+      "input_b64": "77u/YSxiCjEsMgo="
+    },
+    {
+      "id": "info-delimiter-stats-semicolon-wins",
+      "fn": "info.delimiter_stats",
+      "delimiters": [",", ";", "\t", "|"],
+      "limit": 3,
+      "input": "a;b;c\n1;2;3\n4;5;6\n7;8;9\n"
+    },
+    {
+      "id": "info-delimiter-stats-single-column-ignored",
+      "fn": "info.delimiter_stats",
+      "delimiters": [",", ";"],
+      "limit": 5,
+      "input": "onlyone\nstillone\n"
+    },
+    {
+      "id": "charset-iso8859-1-to-utf8-stream",
+      "fn": "charset.convert",
+      "stream_mode": true,
+      "input_encoding": "ISO-8859-1",
+      "output_encoding": "UTF-8",
+      "header_offset": 0,
+      "input_b64": "bmFtZSxjaXR5CkVsaXNlLENhZukK"
+    },
+    {
+      "id": "charset-utf16le-bom-skip-to-utf8-stream",
+      "fn": "charset.convert",
+      "stream_mode": true,
+      "skip_bom_filter": true,
+      "input_encoding": "UTF-16LE",
+      "output_encoding": "UTF-8",
+      "header_offset": 0,
+      "input_b64": "//5hACwAYgAKADEALAAyAAoA"
+    },
+    {
+      "id": "charset-utf16be-bom-skip-to-utf8-stream",
+      "fn": "charset.convert",
+      "stream_mode": true,
+      "skip_bom_filter": true,
+      "input_encoding": "UTF-16BE",
+      "output_encoding": "UTF-8",
+      "header_offset": 0,
+      "input_b64": "/v8AYQAsAGIACgAxACwAMgAK"
+    },
+    {
+      "id": "charset-utf32le-bom-skip-to-utf8-stream",
+      "fn": "charset.convert",
+      "stream_mode": true,
+      "skip_bom_filter": true,
+      "input_encoding": "UTF-32LE",
+      "output_encoding": "UTF-8",
+      "header_offset": 0,
+      "input_b64": "//4AAGEAAAAsAAAAYgAAAAoAAAAxAAAALAAAADIAAAAKAAAA"
+    },
+    {
+      "id": "charset-utf32be-bom-skip-to-utf8-stream",
+      "fn": "charset.convert",
+      "stream_mode": true,
+      "skip_bom_filter": true,
+      "input_encoding": "UTF-32BE",
+      "output_encoding": "UTF-8",
+      "header_offset": 0,
+      "input_b64": "AAD+/wAAAGEAAAAsAAAAYgAAAAoAAAAxAAAALAAAADIAAAAK"
+    },
+    {
+      "id": "charset-record-convert-utf8-to-iso8859-1",
+      "fn": "charset.convert",
+      "input_encoding": "UTF-8",
+      "output_encoding": "ISO-8859-1",
+      "records": [
+        ["café", "naïve"]
+      ]
+    },
+    {
+      "id": "swap-delimiter-multibyte-read",
+      "fn": "swap_delimiter.read",
+      "delimiter": ",",
+      "input_delimiter": "§",
+      "input": "a§b§c\n1§2§3\n"
+    }
+  ]
+}

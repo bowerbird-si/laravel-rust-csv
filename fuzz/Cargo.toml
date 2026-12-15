@@ -1,0 +1,43 @@
+[package]
+name = "laravel-rust-csv-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+laravel-rust-csv-core = { path = "../crates/laravel-rust-csv-core" }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "parse_csv"
+path = "fuzz_targets/parse_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "charset_and_bom"
+path = "fuzz_targets/charset_and_bom.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fragment_and_headers"
+path = "fuzz_targets/fragment_and_headers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "escape_formula"
+path = "fuzz_targets/escape_formula.rs"
+test = false
+doc = false
+bench = false
