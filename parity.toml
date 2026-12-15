@@ -27,7 +27,7 @@ count = 118
 source = "self"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-15
 
 # ---------------------------------------------------------------------------
@@ -473,14 +473,32 @@ tests = [
 [[ability]]
 id = "laravel.http_responses"
 upstream = "Laravel download and streaming CSV HTTP responses (CsvDownload, CsvStream)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "crates/laravel-rust-csv/tests/adapter.rs::download_sets_rfc6266_headers_and_escapes_formulas",
+  "crates/laravel-rust-csv/tests/adapter.rs::formula_escaping_runs_last_and_can_be_disabled",
+  "crates/laravel-rust-csv/tests/adapter.rs::invalid_headers_and_failed_buffered_exports_are_rejected",
+  "crates/laravel-rust-csv/tests/adapter.rs::streamed_download_emits_bounded_chunks_through_laravel",
+  "crates/laravel-rust-csv/tests/adapter.rs::streamed_validator_failure_preserves_only_complete_records",
+]
 
 [[ability]]
 id = "laravel.request_uploads"
 upstream = "Laravel request UploadedFile CSV reader with bounded security limits (CsvUpload, CsvConfig, CsvServiceProvider)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "crates/laravel-rust-csv/tests/adapter.rs::provider_reads_environment_and_resolves_singleton",
+  "crates/laravel-rust-csv/tests/adapter.rs::provider_rejects_invalid_settings_on_boot",
+  "crates/laravel-rust-csv/tests/adapter.rs::multipart_route_reads_header_and_rows",
+  "crates/laravel-rust-csv/tests/adapter.rs::oversized_upload_is_rejected_before_opening",
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_rejects_growth_after_opening",
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_enforces_record_field_column_and_count_limits",
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_rejects_directories",
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_rejects_symlink_to_regular_file",
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_transcodes_utf16_and_latin1_to_utf8",
+]
 
 # ---------------------------------------------------------------------------
 # PHP-specific runtime/engine mechanics (deliberately diverged)
