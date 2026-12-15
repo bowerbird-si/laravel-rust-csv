@@ -1,6 +1,6 @@
 tagline = "Rust port of league/csv: RFC 4180 streaming CSV reader, writer, Statement queries, and formula escaping."
 lead = "Reads and writes RFC 4180 CSV streams with bounded memory limits, runs Statement queries with 16 comparison operators, detects and transcodes Unicode BOMs and legacy charsets, and neutralizes spreadsheet formula injection. Ships a framework-free core crate plus a Laravel for Rust adapter for downloads, chunked streams, and bounded multipart uploads. Verified against 118 PHP-generated fixtures."
-install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-csv laravel-rust-csv"
+install = "cargo add laravel-rust-csv@0.1"
 
 [[feature]]
 title = "RFC 4180 streaming reader and writer"
