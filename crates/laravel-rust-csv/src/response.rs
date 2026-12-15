@@ -46,6 +46,18 @@ impl Export {
     }
 
     fn writer<W: Write>(self, output: W) -> Result<(Writer<W>, HeaderMap)> {
+        if self.escape_formulas {
+            if self.dialect.escape.is_some() {
+                return Err(CsvError::InvalidArgument(
+                    "Formula-escaped CSV exports require RFC 4180 escaping (escape = None)",
+                ));
+            }
+            if matches!(self.quoting, Quoting::None | Quoting::EscapeOnly) {
+                return Err(CsvError::InvalidArgument(
+                    "Formula-escaped CSV exports cannot use Quoting::None or Quoting::EscapeOnly",
+                ));
+            }
+        }
         let mut writer = Writer::new(output)
             .control(self.dialect.control()?)?
             .quoting(self.quoting)?

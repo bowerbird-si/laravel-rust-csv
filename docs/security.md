@@ -14,8 +14,8 @@ This package is marked `security_sensitive = true`. See [the threat model](../de
 ### Spreadsheet formula-injection defense
 
 - `EscapeFormula::new()` prefixes cells starting with `=`, `-`, `+`, `@`, `\t`, `\r`, or the escape character itself (`'`) with `'`, matching `league/csv` 9.31.1 and supporting lossless round-tripping via `unescape_record`.
-- `EscapeFormula::strict()` additionally inspects past leading ASCII whitespace (` `, `\t`, `\r`, `\n`, `\x0B`, `\x0C`) so payloads such as `" =SUM(A1)"` or `"\n+1+1"` are also escaped.
-- `CsvDownload` and `CsvStreamBuilder` enable `EscapeFormula::strict()` by default (`CSV_ESCAPE_FORMULAS=true`) and apply it as the final formatter stage so caller-registered trimming or normalization formatters cannot re-expose a leading formula trigger.
+- `EscapeFormula::strict()` additionally inspects past leading UTF-8 BOMs (`\u{FEFF}`) and ASCII whitespace (` `, `\t`, `\r`, `\n`, `\x0B`, `\x0C`) so payloads such as `"\u{FEFF}=1+1"`, `" =SUM(A1)"`, or `"\n+1+1"` are also escaped.
+- `CsvDownload` and `CsvStreamBuilder` enable `EscapeFormula::strict()` by default (`CSV_ESCAPE_FORMULAS=true`), apply it as the final formatter stage, and require RFC 4180 quoting (`escape = None`, rejecting `Quoting::None` and `Quoting::EscapeOnly`) while formula escaping is enabled so backslash-escaped quotes cannot break cell boundaries in Excel.
 
 ### Bounded resource limits on untrusted uploads
 

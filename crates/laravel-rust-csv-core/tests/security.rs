@@ -158,7 +158,19 @@ fn sorted_queries_bound_buffered_rows() {
 #[test]
 fn strict_formula_guards_spreadsheet_whitespace() {
     let guard = EscapeFormula::strict();
-    for prefix in ["", " ", "\t", "\r", "\n", "\x0b", "\x0c", "  \t\r\n\x0b\x0c"] {
+    for prefix in [
+        "",
+        " ",
+        "\t",
+        "\r",
+        "\n",
+        "\x0b",
+        "\x0c",
+        "\u{feff}",
+        "\u{feff} ",
+        " \u{feff}\t",
+        "  \t\r\n\x0b\x0c",
+    ] {
         for trigger in ['=', '-', '+', '@'] {
             let raw = format!("{prefix}{trigger}test");
             let safe = guard.escape_cell(&raw);
@@ -166,6 +178,7 @@ fn strict_formula_guards_spreadsheet_whitespace() {
             assert_eq!(guard.unescape_cell(&safe), raw);
         }
     }
+    assert!(guard.clone().with_escape('\u{feff}').is_err());
     for raw in ["\nplain", "\x0bplain", "\x0cplain"] {
         assert!(guard.escape_cell(raw).starts_with('\''));
     }

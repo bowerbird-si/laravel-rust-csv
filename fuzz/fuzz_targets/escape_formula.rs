@@ -15,7 +15,7 @@ fuzz_target!(|bytes: &[u8]| {
     assert!(!escaped.starts_with(['=', '+', '-', '@', '\r', '\n', '\t', '\x0b', '\x0c']));
     assert!(
         !escaped
-            .trim_start_matches([' ', '\t', '\r', '\n', '\x0b', '\x0c'])
+            .trim_start_matches(['\u{feff}', ' ', '\t', '\r', '\n', '\x0b', '\x0c'])
             .starts_with(['=', '+', '-', '@'])
     );
 });

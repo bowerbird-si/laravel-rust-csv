@@ -95,6 +95,7 @@ async fn provider_reads_environment_and_resolves_singleton() {
 async fn provider_rejects_invalid_settings_on_boot() {
     for (name, value, message) in [
         ("CSV_DELIMITER", "\"", "must be distinct"),
+        ("CSV_ESCAPE", "\\", "CSV_ESCAPE must be unset"),
         ("CSV_MAX_RECORDS", "0", "CSV_MAX_RECORDS must be positive"),
     ] {
         let app = Application::configure()
@@ -226,6 +227,48 @@ async fn invalid_headers_and_failed_buffered_exports_are_rejected() {
         .unwrap()
         .to_bytes();
     assert_eq!(&bytes[..], b"CSV export failed");
+
+    for quoting in [Quoting::None, Quoting::EscapeOnly] {
+        assert!(
+            CsvDownload::new("ok.csv")
+                .unwrap()
+                .quoting(quoting)
+                .record(["safe"])
+                .build()
+                .is_err()
+        );
+    }
+    assert!(
+        CsvDownload::new("ok.csv")
+            .unwrap()
+            .escape(Some(b'\\'))
+            .record(["a\\\",=1+1"])
+            .build()
+            .is_err()
+    );
+    assert!(
+        CsvDownload::new("ok.csv")
+            .unwrap()
+            .escape(Some(b'\\'))
+            .escape_formulas(false)
+            .record(["a\\\",=1+1"])
+            .build()
+            .is_ok()
+    );
+
+    let response = CsvStreamBuilder::new("ok.csv")
+        .unwrap()
+        .quoting(Quoting::None)
+        .stream(|_| async { panic!("invalid settings must not start a stream") })
+        .into_response();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+
+    let response = CsvStreamBuilder::new("ok.csv")
+        .unwrap()
+        .escape(Some(b'\\'))
+        .stream(|_| async { panic!("invalid settings must not start a stream") })
+        .into_response();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 
     let response = CsvStreamBuilder::new("ok.csv")
         .unwrap()

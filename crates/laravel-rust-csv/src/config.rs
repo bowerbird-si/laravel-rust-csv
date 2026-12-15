@@ -60,6 +60,11 @@ impl CsvConfig {
             return Err(error.clone());
         }
         Dialect::from(self).validate()?;
+        if self.escape_formulas && self.escape.is_some() {
+            return Err(ConfigError(
+                "CSV_ESCAPE must be unset when CSV_ESCAPE_FORMULAS is enabled",
+            ));
+        }
         let limits = self.upload_limits;
         for (limit, message) in [
             (limits.max_input_bytes, "CSV_MAX_UPLOAD_BYTES must be positive"),

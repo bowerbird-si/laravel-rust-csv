@@ -34,7 +34,7 @@ impl EscapeFormula {
 
     /// Sets the prefix passed to the PHP `EscapeFormula` constructor.
     pub fn with_escape(mut self, escape: char) -> Result<Self> {
-        if self.strict && (ascii_space(escape) || self.special.contains(&escape)) {
+        if self.strict && (strict_leading_ignorable(escape) || self.special.contains(&escape)) {
             return Err(CsvError::InvalidArgument(
                 "Strict formula escape must be a non-trigger character",
             ));
@@ -79,7 +79,7 @@ impl EscapeFormula {
             self.special.contains(&ch) || self.strict && matches!(ch, '\n' | '\x0b' | '\x0c')
         }) || self.strict
             && cell
-                .trim_start_matches(ascii_space)
+                .trim_start_matches(strict_leading_ignorable)
                 .starts_with(|ch| self.special.contains(&ch))
     }
 
@@ -115,6 +115,6 @@ impl EscapeFormula {
     }
 }
 
-fn ascii_space(ch: char) -> bool {
-    matches!(ch, ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c')
+fn strict_leading_ignorable(ch: char) -> bool {
+    matches!(ch, '\u{feff}' | ' ' | '\t' | '\r' | '\n' | '\x0b' | '\x0c')
 }
