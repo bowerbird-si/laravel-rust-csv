@@ -1,8 +1,48 @@
+use crate::error::check;
 use crate::record::Formatter;
-use crate::{CsvError, Reader, Record, Result};
-use serde::Serialize;
-use serde::ser::{SerializeMap, Serializer as _};
-use std::fmt::Write as _;
+use crate::{CsvError, LimitKind, Reader, Record, Result};
+use std::fmt;
+
+struct Output {
+    text: String,
+    limit: usize,
+}
+
+impl Output {
+    fn new(reader: &Reader<'_>, limit: Option<usize>) -> Self {
+        Self {
+            text: String::new(),
+            limit: limit.unwrap_or(reader.bounds().max_output_bytes),
+        }
+    }
+
+    fn push_str(&mut self, text: &str) -> Result<()> {
+        check(
+            LimitKind::OutputBytes,
+            self.limit,
+            self.text.len().saturating_add(text.len()),
+        )?;
+        self.text.push_str(text);
+        Ok(())
+    }
+
+    fn push(&mut self, ch: char) -> Result<()> {
+        self.push_str(ch.encode_utf8(&mut [0; 4]))
+    }
+
+    fn formatted(&mut self, args: fmt::Arguments<'_>) -> Result<()> {
+        fmt::write(self, args).map_err(|_| CsvError::LimitExceeded {
+            kind: LimitKind::OutputBytes,
+            limit: self.limit,
+        })
+    }
+}
+
+impl fmt::Write for Output {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.push_str(text).map_err(|_| fmt::Error)
+    }
+}
 
 /// HTML table rendering equivalent to PHP's `HTMLConverter`.
 pub struct HtmlConverter {
@@ -11,6 +51,7 @@ pub struct HtmlConverter {
     row_attr: Option<String>,
     column_attr: Option<String>,
     formatter: Option<Formatter>,
+    max_output_bytes: Option<usize>,
 }
 
 impl Default for HtmlConverter {
@@ -21,6 +62,7 @@ impl Default for HtmlConverter {
             row_attr: None,
             column_attr: None,
             formatter: None,
+            max_output_bytes: None,
         }
     }
 }
@@ -50,6 +92,12 @@ impl HtmlConverter {
         Ok(self)
     }
 
+    /// Overrides the reader's output byte limit for PHP's `HTMLConverter` equivalent.
+    pub fn max_output_bytes(mut self, maximum: usize) -> Self {
+        self.max_output_bytes = Some(maximum);
+        self
+    }
+
     /// Sets a row transform like PHP's `HTMLConverter::formatter`.
     pub fn formatter(
         mut self,
@@ -66,62 +114,63 @@ impl HtmlConverter {
 
     /// Writes escaped HTML like PHP's `HTMLConverter::convert`.
     pub fn convert(&self, reader: &Reader<'_>, header: &[String], footer: &[String]) -> Result<String> {
-        let mut html = "<table".to_owned();
+        let mut html = Output::new(reader, self.max_output_bytes);
+        html.push_str("<table")?;
         if !self.class.is_empty() {
-            attribute(&mut html, "class", &self.class, Markup::Html);
+            attribute(&mut html, "class", &self.class, Markup::Html)?;
         }
         if !self.id.is_empty() {
-            attribute(&mut html, "id", &self.id, Markup::Html);
+            attribute(&mut html, "id", &self.id, Markup::Html)?;
         }
-        html.push('>');
-        html_section(&mut html, "thead", header);
-        html_section(&mut html, "tfoot", footer);
+        html.push('>')?;
+        html_section(&mut html, "thead", header)?;
+        html_section(&mut html, "tfoot", footer)?;
         let has_sections = !header.is_empty() || !footer.is_empty();
         if has_sections {
-            html.push_str("<tbody>");
+            html.push_str("<tbody>")?;
         }
         for row in reader.records()? {
             let row = row?;
-            html.push_str("<tr");
+            html.push_str("<tr")?;
             if let Some(name) = &self.row_attr {
-                attribute(&mut html, name, &row.offset().to_string(), Markup::Html);
+                attribute(&mut html, name, &row.offset().to_string(), Markup::Html)?;
             }
-            html.push('>');
+            html.push('>')?;
             let formatted = self
                 .formatter
                 .as_ref()
                 .map(|format| format(row.as_slice().to_vec()));
             for (index, cell) in formatted.as_deref().unwrap_or(row.as_slice()).iter().enumerate() {
-                html.push_str("<td");
+                html.push_str("<td")?;
                 if let Some(name) = &self.column_attr {
                     let key = column_key(&row, index);
-                    attribute(&mut html, name, &key, Markup::Html);
+                    attribute(&mut html, name, &key, Markup::Html)?;
                 }
-                html.push('>');
-                escaped(&mut html, cell.as_deref().unwrap_or_default(), Markup::Html);
-                html.push_str("</td>");
+                html.push('>')?;
+                escaped(&mut html, cell.as_deref().unwrap_or_default(), Markup::Html)?;
+                html.push_str("</td>")?;
             }
-            html.push_str("</tr>");
+            html.push_str("</tr>")?;
         }
         if has_sections {
-            html.push_str("</tbody>");
+            html.push_str("</tbody>")?;
         }
-        html.push_str("</table>");
-        Ok(html)
+        html.push_str("</table>")?;
+        Ok(html.text)
     }
 }
 
-fn html_section(out: &mut String, tag: &str, cells: &[String]) {
+fn html_section(out: &mut Output, tag: &str, cells: &[String]) -> Result<()> {
     if cells.is_empty() {
-        return;
+        return Ok(());
     }
-    let _ = write!(out, "<{tag}><tr>");
+    out.formatted(format_args!("<{tag}><tr>"))?;
     for cell in cells {
-        out.push_str("<th scope=\"col\">");
-        escaped(out, cell, Markup::Html);
-        out.push_str("</th>");
+        out.push_str("<th scope=\"col\">")?;
+        escaped(out, cell, Markup::Html)?;
+        out.push_str("</th>")?;
     }
-    let _ = write!(out, "</tr></{tag}>");
+    out.formatted(format_args!("</tr></{tag}>"))
 }
 
 fn html_name(name: &str) -> Result<Option<String>> {
@@ -150,7 +199,7 @@ enum Markup {
     XmlAttribute,
 }
 
-fn escaped(output: &mut String, text: &str, mode: Markup) {
+fn escaped(output: &mut Output, text: &str, mode: Markup) -> Result<()> {
     for ch in text.chars() {
         match (ch, mode) {
             ('&', _) => output.push_str("&amp;"),
@@ -163,14 +212,15 @@ fn escaped(output: &mut String, text: &str, mode: Markup) {
             ('\n', Markup::XmlAttribute) => output.push_str("&#10;"),
             ('\t', Markup::XmlAttribute) => output.push_str("&#9;"),
             _ => output.push(ch),
-        }
+        }?;
     }
+    Ok(())
 }
 
-fn attribute(output: &mut String, name: &str, value: &str, mode: Markup) {
-    let _ = write!(output, " {name}=\"");
-    escaped(output, value, mode);
-    output.push('"');
+fn attribute(output: &mut Output, name: &str, value: &str, mode: Markup) -> Result<()> {
+    output.formatted(format_args!(" {name}=\""))?;
+    escaped(output, value, mode)?;
+    output.push('"')
 }
 
 fn column_key(row: &Record, index: usize) -> std::borrow::Cow<'_, str> {
@@ -202,6 +252,7 @@ pub struct JsonConverter {
     unescaped_slashes: bool,
     unescaped_unicode: bool,
     formatter: Option<Formatter>,
+    max_output_bytes: Option<usize>,
 }
 
 impl JsonConverter {
@@ -237,6 +288,12 @@ impl JsonConverter {
         self
     }
 
+    /// Overrides the reader's output byte limit for PHP's `JsonConverter` equivalent.
+    pub fn max_output_bytes(mut self, maximum: usize) -> Self {
+        self.max_output_bytes = Some(maximum);
+        self
+    }
+
     /// Sets a row transform like PHP's `JsonConverter::formatter`.
     pub fn formatter(
         mut self,
@@ -249,101 +306,135 @@ impl JsonConverter {
     /// Encodes the CSV table like PHP's `JsonConverter::encode`.
     pub fn encode(&self, reader: &Reader<'_>) -> Result<String> {
         let records = reader.records()?;
+        let mut output = Output::new(reader, self.max_output_bytes);
         let standard = self.format == JsonFormat::Standard;
         let positional = matches!(
             self.format,
             JsonFormat::NdJsonHeader | JsonFormat::NdJsonHeaderLess
         );
-        let mut bytes = Vec::new();
         if self.format == JsonFormat::NdJsonHeader {
             if records.header().is_empty() {
                 return Err(CsvError::InvalidArgument(
                     "A non empty header must be provided when using `JsonFormat::NdJsonHeader`.",
                 ));
             }
-            serde_json::to_writer(&mut bytes, records.header()).map_err(|_| CsvError::Encoding)?;
-            bytes.push(b'\n');
+            output.push('[')?;
+            for (index, key) in records.header().iter().enumerate() {
+                if index != 0 {
+                    output.push(',')?;
+                }
+                self.string(&mut output, key)?;
+            }
+            output.push_str("]\n")?;
         }
 
         if standard {
-            // Serialize incrementally to keep object keys in CSV order.
-            use serde::ser::SerializeSeq;
-            let indent = vec![b' '; self.indent.unwrap_or_default()];
-            if self.indent.is_some() {
-                let formatter = serde_json::ser::PrettyFormatter::with_indent(&indent);
-                let mut serializer = serde_json::Serializer::with_formatter(&mut bytes, formatter);
-                let mut sequence = serializer.serialize_seq(None).map_err(|_| CsvError::Encoding)?;
-                for row in records {
-                    self.with_row(row?, |row| sequence.serialize_element(&JsonRow(row, false)))?;
-                }
-                SerializeSeq::end(sequence).map_err(|_| CsvError::Encoding)?;
-            } else {
-                let mut serializer = serde_json::Serializer::new(&mut bytes);
-                let mut sequence = serializer.serialize_seq(None).map_err(|_| CsvError::Encoding)?;
-                for row in records {
-                    self.with_row(row?, |row| sequence.serialize_element(&JsonRow(row, false)))?;
-                }
-                SerializeSeq::end(sequence).map_err(|_| CsvError::Encoding)?;
-            }
-        } else {
-            for row in records {
-                self.with_row(row?, |row| {
-                    serde_json::to_writer(&mut bytes, &JsonRow(row, positional))
-                })?;
-                bytes.push(b'\n');
-            }
+            output.push('[')?;
         }
-        let json = String::from_utf8(bytes).map_err(|_| CsvError::Encoding)?;
-        if self.unescaped_slashes && self.unescaped_unicode {
-            return Ok(json);
-        }
-        let mut escaped = String::new();
-        for ch in json.chars() {
-            if ch == '/' && !self.unescaped_slashes {
-                escaped.push_str("\\/");
-            } else if !ch.is_ascii() && (!self.unescaped_unicode || matches!(ch, '\u{2028}' | '\u{2029}')) {
-                for &mut unit in ch.encode_utf16(&mut [0; 2]) {
-                    let _ = write!(escaped, "\\u{unit:04x}");
-                }
-            } else {
-                escaped.push(ch);
+        let mut any = false;
+        for row in records {
+            let row = row?;
+            if standard {
+                self.item(&mut output, any, 1)?;
             }
+            let formatted = self
+                .formatter
+                .as_ref()
+                .map(|format| format(row.as_slice().to_vec()));
+            let cells = formatted.as_deref().unwrap_or(row.as_slice());
+            let array = positional
+                || row
+                    .keys()
+                    .iter()
+                    .enumerate()
+                    .all(|(index, key)| index.to_string() == *key);
+            output.push(if array { '[' } else { '{' })?;
+            for (index, cell) in cells.iter().enumerate() {
+                self.item(&mut output, index != 0, 2)?;
+                if !array {
+                    self.string(&mut output, &column_key(&row, index))?;
+                    output.push_str(if standard && self.indent.is_some() {
+                        ": "
+                    } else {
+                        ":"
+                    })?;
+                }
+                match cell {
+                    Some(value) => self.string(&mut output, value)?,
+                    None => output.push_str("null")?,
+                }
+            }
+            if !cells.is_empty() {
+                self.indent(&mut output, 1)?;
+            }
+            output.push(if array { ']' } else { '}' })?;
+            if !standard {
+                output.push('\n')?;
+            }
+            any = true;
         }
-        Ok(escaped)
+        if standard {
+            if any {
+                self.indent(&mut output, 0)?;
+            }
+            output.push(']')?;
+        }
+        Ok(output.text)
     }
 
-    fn with_row(&self, row: Record, serialize: impl FnOnce(&Record) -> serde_json::Result<()>) -> Result<()> {
-        if let Some(format) = &self.formatter {
-            use crate::record::Keys;
-            let keys = Keys::from(row.keys());
-            let formatted = Record::new(row.offset(), format(row.into_fields())).with_keys(keys);
-            serialize(&formatted)
-        } else {
-            serialize(&row)
-        }
-        .map_err(|_| CsvError::Encoding)
+    /// Saves bounded output like PHP's `JsonConverter::save`, returning the bytes written.
+    ///
+    /// For example, `JsonConverter::new().save(&Reader::from_str("id\n1\n"), path)?`
+    /// writes the array to `path`.
+    pub fn save(&self, reader: &Reader<'_>, path: impl AsRef<std::path::Path>) -> Result<usize> {
+        let output = self.encode(reader)?;
+        std::fs::write(path, &output)?;
+        Ok(output.len())
     }
-}
 
-struct JsonRow<'a>(&'a Record, bool);
+    fn item(&self, output: &mut Output, comma: bool, level: usize) -> Result<()> {
+        if comma {
+            output.push(',')?;
+        }
+        self.indent(output, level)
+    }
 
-impl Serialize for JsonRow<'_> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let row = self.0;
-        if self.1
-            || row
-                .keys()
-                .iter()
-                .enumerate()
-                .all(|(index, key)| index.to_string() == *key)
-        {
-            return row.as_slice().serialize(serializer);
+    fn indent(&self, output: &mut Output, level: usize) -> Result<()> {
+        if let Some(indent) = self.indent.filter(|_| self.format == JsonFormat::Standard) {
+            const SPACES: &[u8; 256] = &[b' '; 256];
+            output.push('\n')?;
+            for _ in 0..level {
+                output.push_str(std::str::from_utf8(&SPACES[..indent]).map_err(|_| CsvError::Encoding)?)?;
+            }
         }
-        let mut map = serializer.serialize_map(Some(row.as_slice().len()))?;
-        for (index, value) in row.as_slice().iter().enumerate() {
-            map.serialize_entry(column_key(row, index).as_ref(), value)?;
+        Ok(())
+    }
+
+    fn string(&self, output: &mut Output, value: &str) -> Result<()> {
+        output.push('"')?;
+        for ch in value.chars() {
+            match ch {
+                '"' => output.push_str("\\\"")?,
+                '\\' => output.push_str("\\\\")?,
+                '/' if !self.unescaped_slashes => output.push_str("\\/")?,
+                '\n' => output.push_str("\\n")?,
+                '\r' => output.push_str("\\r")?,
+                '\t' => output.push_str("\\t")?,
+                '\x08' => output.push_str("\\b")?,
+                '\x0c' => output.push_str("\\f")?,
+                '\0'..='\x1f' => output.formatted(format_args!("\\u{:04x}", ch as u32))?,
+                ch if !ch.is_ascii()
+                    && (!self.unescaped_unicode
+                        || !self.unescaped_slashes && matches!(ch, '\u{2028}' | '\u{2029}')) =>
+                {
+                    for &mut unit in ch.encode_utf16(&mut [0; 2]) {
+                        output.formatted(format_args!("\\u{unit:04x}"))?;
+                    }
+                }
+                _ => output.push(ch)?,
+            }
         }
-        map.end()
+        output.push('"')
     }
 }
 
@@ -355,6 +446,7 @@ pub struct XmlConverter {
     row_attr: Option<String>,
     column_attr: Option<String>,
     formatter: Option<Formatter>,
+    max_output_bytes: Option<usize>,
 }
 
 impl Default for XmlConverter {
@@ -366,6 +458,7 @@ impl Default for XmlConverter {
             row_attr: None,
             column_attr: None,
             formatter: None,
+            max_output_bytes: None,
         }
     }
 }
@@ -401,6 +494,12 @@ impl XmlConverter {
         Ok(self)
     }
 
+    /// Overrides the reader's output byte limit for PHP's `XMLConverter` equivalent.
+    pub fn max_output_bytes(mut self, maximum: usize) -> Self {
+        self.max_output_bytes = Some(maximum);
+        self
+    }
+
     /// Sets a row transform like PHP's `XMLConverter::formatter`.
     pub fn formatter(
         mut self,
@@ -412,18 +511,19 @@ impl XmlConverter {
 
     /// Renders the XML root and its contents like PHP's `XMLConverter::import`.
     pub fn import(&self, reader: &Reader<'_>) -> Result<String> {
-        let mut xml = format!("<{}", self.root);
+        let mut xml = Output::new(reader, self.max_output_bytes);
+        xml.formatted(format_args!("<{}", self.root))?;
         let mut records = reader.records()?.peekable();
         if records.peek().is_none() {
-            xml.push_str("/>");
-            return Ok(xml);
+            xml.push_str("/>")?;
+            return Ok(xml.text);
         }
-        xml.push('>');
+        xml.push('>')?;
         for row in records {
             let row = row?;
-            let _ = write!(xml, "<{}", self.record);
+            xml.formatted(format_args!("<{}", self.record))?;
             if let Some(name) = &self.row_attr {
-                attribute(&mut xml, name, &row.offset().to_string(), Markup::XmlAttribute);
+                attribute(&mut xml, name, &row.offset().to_string(), Markup::XmlAttribute)?;
             }
             let formatted = self
                 .formatter
@@ -431,10 +531,10 @@ impl XmlConverter {
                 .map(|format| format(row.as_slice().to_vec()));
             let cells = formatted.as_deref().unwrap_or(row.as_slice());
             if cells.is_empty() {
-                xml.push_str("/>");
+                xml.push_str("/>")?;
                 continue;
             }
-            xml.push('>');
+            xml.push('>')?;
             for (index, cell) in cells.iter().enumerate() {
                 let key = column_key(&row, index);
                 let tag = self.field.as_deref().unwrap_or(&key);
@@ -442,18 +542,18 @@ impl XmlConverter {
                 if !xml_name(tag) || !xml_value(text) || !xml_value(&key) {
                     return Err(CsvError::Markup);
                 }
-                let _ = write!(xml, "<{tag}");
+                xml.formatted(format_args!("<{tag}"))?;
                 if let Some(name) = &self.column_attr {
-                    attribute(&mut xml, name, &key, Markup::XmlAttribute);
+                    attribute(&mut xml, name, &key, Markup::XmlAttribute)?;
                 }
-                xml.push('>');
-                escaped(&mut xml, text, Markup::XmlText);
-                let _ = write!(xml, "</{tag}>");
+                xml.push('>')?;
+                escaped(&mut xml, text, Markup::XmlText)?;
+                xml.formatted(format_args!("</{tag}>"))?;
             }
-            let _ = write!(xml, "</{}>", self.record);
+            xml.formatted(format_args!("</{}>", self.record))?;
         }
-        let _ = write!(xml, "</{}>", self.root);
-        Ok(xml)
+        xml.formatted(format_args!("</{}>", self.root))?;
+        Ok(xml.text)
     }
 }
 

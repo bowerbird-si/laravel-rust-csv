@@ -96,12 +96,12 @@ fn query_active_engineers(input: &str) -> Result<Vec<String>> {
 | `StartsWith` | `STARTS_WITH` | `STARTS WITH`, `START WITH` |
 | `EndsWith` | `ENDS_WITH` | `ENDS WITH`, `END WITH` |
 
-`Statement` also supports boolean combinators (`and_where`, `or_where`, `where_not`, `xor_where`), column-to-column predicates (`*_where_column`), offset predicates (`*_where_offset`), conditional clauses (`when`), and multi-column sorting (`order_by_asc`, `order_by_desc`, `order_by`). Regular expressions run on Rust's linear-time `regex` engine and obey `Limits::max_regex_size_bytes`. Sorting obeys `Limits::max_sort_records`.
+`Statement` also supports boolean combinators (`and_where`, `or_where`, `where_not`, `xor_where`), column-to-column predicates (`*_where_column`), offset predicates (`*_where_offset`), conditional clauses (`when`), and multi-column sorting (`order_by_asc`, `order_by_desc`, `order_by`, `order_by_comparator`). Regular expressions run on Rust's linear-time `regex` engine and obey `Limits::max_regex_size_bytes`. Sorting obeys `Limits::max_sort_records`.
 
 ## BOM, charset conversion, delimiter stats, and fragments
 
 - **`Bom`:** `Bom::try_from_sequence` detects `Utf32Le`, `Utf32Be`, `Utf16Be`, `Utf16Le`, and `Utf8` (checking 4-byte `Utf32Le` before 2-byte `Utf16Le`). `Reader` strips the input BOM by default (even before a quoted first field) unless `.include_input_bom()` is set.
-- **`CharsetConverter`:** transcodes byte streams or records between UTF-8, UTF-16LE/BE, UTF-32LE/BE, ISO-8859-1, Windows-1252, and other WHATWG encodings. `transcode_to_utf8_with_bom_skip` auto-detects and strips a leading BOM before decoding.
+- **`CharsetConverter`:** transcodes byte streams or records between UTF-8, UTF-16LE/BE, UTF-32LE/BE, ISO-8859-1, Windows-1252, and other WHATWG encodings. `CharsetConverter::convert_skipping_bom` auto-detects and strips a leading BOM before decoding.
 - **`Info::delimiter_stats`:** scores candidate delimiters over the first `limit` records using `league/csv` recursive field counting so callers can detect `,`, `;`, `\t`, or `|`.
 - **`SwapDelimiter`:** translates multi-byte or alternate delimiters (such as `§`) into a single-byte CSV delimiter before parsing.
-- **`FragmentFinder`:** selects RFC 7111 `row=`, `col=`, and `cell=` fragments via `find_all`, `find_first`, and `find_first_or_fail` (returning `CsvError::FragmentNotFound` when unmatched).
+- **`FragmentFinder`:** selects RFC 7111 `row=`, `col=`, and `cell=` fragments via `find_all`, `find_first`, and `find_first_or_fail`. The corresponding reader methods are `matching`, `matching_first`, and `matching_first_or_fail` (returning `CsvError::FragmentNotFound` when unmatched).

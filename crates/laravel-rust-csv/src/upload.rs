@@ -160,7 +160,11 @@ impl CsvUpload {
         let source = file.take((limit as u64).saturating_add(1));
         let reader = if let Some(encoding) = &self.encoding {
             let converter = CharsetConverter::new(encoding, "UTF-8")?;
-            Reader::from_bytes(converter.convert_stream(source, self.limits, !self.include_bom)?)
+            Reader::from_bytes(converter.convert_stream_with_limits(
+                source,
+                self.limits,
+                !self.include_bom,
+            )?)
         } else {
             Reader::from_reader(BufReader::new(source))
         };

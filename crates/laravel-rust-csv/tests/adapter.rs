@@ -527,3 +527,178 @@ async fn upload_transcodes_utf16_and_latin1_to_utf8() {
         assert_eq!(csv.first().unwrap().unwrap().get_by_name("name"), Some("Café"));
     }
 }
+
+#[tokio::test]
+async fn protected_exports_neutralize_only_first_single_field_separator_directive() {
+    fn trim(row: Vec<Option<String>>) -> Vec<Option<String>> {
+        row.into_iter()
+            .map(|field| field.map(|value| value.trim().to_owned()))
+            .collect()
+    }
+
+    async fn rows(response: laravel::http::Response) -> Vec<Vec<Option<String>>> {
+        let bytes = response
+            .into_http()
+            .into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes();
+        laravel_rust_csv::Reader::from_bytes(bytes.to_vec())
+            .escape(None)
+            .records()
+            .unwrap()
+            .map(|row| row.unwrap().into_fields())
+            .collect()
+    }
+
+    for (input, expected) in [
+        ("sep=;", "'sep=;"),
+        ("\"sep=,\"", "'\"sep=,\""),
+        ("\u{feff}sep=|", "'\u{feff}sep=|"),
+        (" sep=\t", "'sep="),
+        (" SeP=,", "'SeP=,"),
+    ] {
+        let buffered = CsvDownload::new("safe.csv")
+            .unwrap()
+            .output_bom(Some(Bom::Utf8))
+            .add_formatter(trim)
+            .record([input])
+            .record(["sep=;"])
+            .build()
+            .unwrap();
+        let streamed = CsvStreamBuilder::new("safe.csv")
+            .unwrap()
+            .output_bom(Some(Bom::Utf8))
+            .add_formatter(trim)
+            .stream(move |mut writer| async move {
+                writer.write_record([input]).await?;
+                writer.write_record(["sep=;"]).await
+            })
+            .into_response();
+        let expected = vec![vec![Some(expected.to_owned())], vec![Some("sep=;".to_owned())]];
+        assert_eq!(rows(buffered).await, expected);
+        assert_eq!(rows(streamed).await, expected);
+    }
+    let buffered = CsvDownload::new("safe.csv")
+        .unwrap()
+        .record(["sep=;", " ＠SUM"])
+        .build()
+        .unwrap();
+    let streamed = CsvStreamBuilder::new("safe.csv")
+        .unwrap()
+        .stream(|mut writer| async move { writer.write_record(["sep=;", " ＠SUM"]).await })
+        .into_response();
+    let expected = vec![vec![Some("sep=;".to_owned()), Some("' ＠SUM".to_owned())]];
+    assert_eq!(rows(buffered).await, expected);
+    assert_eq!(rows(streamed).await, expected);
+}
+
+#[test]
+fn protected_export_dialect_rejects_unverified_controls() {
+    use laravel_rust_csv::EscapeFormula;
+
+    macro_rules! rejects {
+        ($method:ident, $arg:expr) => {
+            assert!(matches!(
+                CsvDownload::new("safe.csv").unwrap().$method($arg).build(),
+                Err(CsvError::InvalidArgument(_))
+            ));
+            let response = CsvStreamBuilder::new("safe.csv")
+                .unwrap()
+                .$method($arg)
+                .stream(|_| async { panic!("invalid settings must not start a stream") })
+                .into_response();
+            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        };
+    }
+
+    rejects!(enclosure, b'\'');
+    rejects!(delimiter, b'|');
+    rejects!(end_of_line, "\r");
+    rejects!(output_bom, Some(Bom::Utf16Le));
+    rejects!(formula_escaper, EscapeFormula::new());
+
+    for (setting, value) in [
+        ("CSV_DELIMITER", "|"),
+        ("CSV_ENCLOSURE", "'"),
+        ("CSV_OUTPUT_BOM", "UTF-16LE"),
+        ("CSV_MAX_OUTPUT_BYTES", "0"),
+        ("CSV_MAX_MATERIALIZED_BYTES", "0"),
+    ] {
+        assert!(
+            CsvConfig::from_env(&Env::from_iter([(setting, value)]))
+                .validate()
+                .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn http_exports_reject_oversized_raw_and_encoded_records() {
+    for (limits, fields, kind, maximum) in [
+        (
+            Limits::strict().with_max_field_bytes(2),
+            vec!["abc"],
+            LimitKind::FieldBytes,
+            2,
+        ),
+        (
+            Limits::strict().with_max_fields_per_record(1),
+            vec!["x", "y"],
+            LimitKind::FieldsPerRecord,
+            1,
+        ),
+        (
+            Limits::strict().with_max_record_bytes(3),
+            vec!["abc", "d"],
+            LimitKind::RecordBytes,
+            3,
+        ),
+        (
+            Limits::strict().with_max_record_bytes(3),
+            vec!["\""],
+            LimitKind::RecordBytes,
+            3,
+        ),
+    ] {
+        let mut config = CsvConfig::default();
+        config.upload_limits = limits;
+        let error = CsvDownload::new("safe.csv")
+            .unwrap()
+            .from_config(&config)
+            .record(fields.clone())
+            .build();
+        assert!(
+            matches!(error, Err(CsvError::LimitExceeded { kind: got, limit }) if got == kind && limit == maximum)
+        );
+        let response = CsvStreamBuilder::new("safe.csv").unwrap()
+            .limits(limits).stream(move |mut writer| async move {
+                writer.write_record(["x"]).await?;
+                let error = writer.write_record(fields).await.unwrap_err();
+                assert!(matches!(error, CsvError::LimitExceeded { kind: got, limit } if got == kind && limit == maximum));
+                Err(error)
+            }).into_response();
+        let mut body = response.into_http().into_body();
+        assert_eq!(
+            &body.frame().await.unwrap().unwrap().into_data().unwrap()[..],
+            b"x\n"
+        );
+        assert!(body.frame().await.unwrap().is_err());
+    }
+}
+
+#[tokio::test]
+async fn upload_uses_transcoded_output_limit() {
+    let file = upload(&[0xe9, b'\n']).await;
+    assert!(matches!(
+        CsvUpload::new()
+            .input_encoding("ISO-8859-1")
+            .limits(Limits::strict().with_max_output_bytes(2))
+            .open(&file),
+        Err(CsvError::LimitExceeded {
+            kind: LimitKind::OutputBytes,
+            limit: 2
+        })
+    ));
+}

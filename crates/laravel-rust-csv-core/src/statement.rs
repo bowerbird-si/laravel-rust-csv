@@ -1,5 +1,5 @@
 use crate::error::check;
-use crate::record::{Keys, PaddingBudget};
+use crate::record::{Keys, MaterializedBudget, key_bytes, numeric_key_len, record_bytes};
 use crate::{CsvError, LimitKind, Limits, Reader, Record, Result};
 use regex::{Regex, RegexBuilder};
 use std::cmp::Ordering;
@@ -355,22 +355,72 @@ pub enum SortDirection {
 }
 
 /// Materialized query result equivalent to PHP's `ResultSet`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct ResultSet {
-    header: Vec<String>,
+    header: Keys,
     rows: Vec<Record>,
+    limits: Limits,
 }
+
+impl PartialEq for ResultSet {
+    fn eq(&self, other: &Self) -> bool {
+        self.header == other.header && self.rows == other.rows
+    }
+}
+
+impl Eq for ResultSet {}
 
 impl ResultSet {
     /// Constructs a table like PHP's `ResultSet::__construct`.
     pub fn new(header: Vec<String>, rows: Vec<Record>) -> Self {
-        let keys: Keys = header.as_slice().into();
+        let keys: Keys = header.into();
         let rows = if keys.is_empty() {
             rows
         } else {
             rows.into_iter().map(|row| row.remap(keys.clone())).collect()
         };
-        Self { header, rows }
+        Self::from_parts(keys, rows, Limits::default())
+    }
+
+    pub(crate) fn from_parts(header: Keys, rows: Vec<Record>, limits: Limits) -> Self {
+        Self { header, rows, limits }
+    }
+
+    pub(crate) fn shared_header(&self) -> Keys {
+        self.header.clone()
+    }
+
+    pub(crate) fn project(
+        &self,
+        rows: &[Record],
+        selected: &[usize],
+        budget: &mut MaterializedBudget,
+    ) -> Result<Self> {
+        check(
+            LimitKind::FieldsPerRecord,
+            self.limits.max_fields_per_record,
+            selected.len(),
+        )?;
+        let (header, keys) = if self.header.is_empty() {
+            budget.charge_bytes(key_bytes(selected.iter().copied().map(numeric_key_len)))?;
+            let keys = selected.iter().map(usize::to_string).collect::<Vec<_>>().into();
+            (Keys::default(), keys)
+        } else {
+            budget.charge_keys(selected.iter().map(|&index| &self.header[index]))?;
+            let header: Keys = selected.iter().map(|&index| self.header[index].clone()).collect();
+            (header.clone(), header)
+        };
+        let mut projected = Vec::new();
+        for row in rows {
+            let values = selected.iter().map(|&index| row.get(index));
+            budget.charge_bytes(record_bytes(
+                selected.len(),
+                values.clone().flatten().map(str::len),
+            ))?;
+            let fields = values.map(|value| value.map(str::to_owned)).collect();
+            projected.push(Record::new(row.offset(), fields).with_keys(keys.clone()));
+        }
+        Ok(Self::from_parts(header, projected, self.limits))
     }
 
     /// Returns column names like PHP's `ResultSet::getHeader`.
@@ -400,7 +450,7 @@ impl ResultSet {
 
     /// Selects columns like PHP's `ResultSet::select`.
     pub fn select(self, columns: &[ColumnRef]) -> Result<Self> {
-        Projection::Select(columns.to_vec()).apply(self, Limits::default())
+        Projection::Select(columns.to_vec()).apply(self)
     }
 }
 
@@ -410,7 +460,8 @@ enum Projection {
 }
 
 impl Projection {
-    fn apply(self, table: ResultSet, limits: Limits) -> Result<ResultSet> {
+    fn apply(self, table: ResultSet) -> Result<ResultSet> {
+        let limits = table.limits;
         let columns = match &self {
             Self::Select(columns) | Self::Except(columns) => columns,
         };
@@ -433,76 +484,53 @@ impl Projection {
                 selected.push(index);
             }
         }
-        let except = matches!(self, Self::Except(_));
-        if !except {
-            check(
-                LimitKind::FieldsPerRecord,
-                limits.max_fields_per_record,
-                selected.len(),
-            )?;
+        let mut budget = MaterializedBudget::new(limits);
+        if matches!(self, Self::Select(_)) {
+            return table.project(&table.rows, &selected, &mut budget);
         }
-        let mut budget = PaddingBudget::new(limits);
-        let header = if table.header.is_empty() {
-            Vec::new()
-        } else if except {
-            table
+
+        let header: Keys = if table.header.is_empty() {
+            Keys::default()
+        } else {
+            let names = table
                 .header
                 .iter()
                 .enumerate()
                 .filter(|(index, _)| !seen.contains(index))
-                .map(|(_, key)| key.clone())
-                .collect()
-        } else {
-            selected
+                .map(|(_, key)| key);
+            budget.charge_keys(names.clone())?;
+            names.cloned().collect()
+        };
+        let mut rows = Vec::new();
+        for row in table.rows {
+            let offset = row.offset();
+            let fields = row.into_fields();
+            let retained = fields
                 .iter()
-                .map(|&index| table.header[index].clone())
-                .collect()
-        };
-        let keys: Keys = header.as_slice().into();
-        let select_keys: Keys = if keys.is_empty() && !except {
-            selected.iter().map(usize::to_string).collect::<Vec<_>>().into()
-        } else {
-            keys.clone()
-        };
-        let rows = table
-            .rows
-            .into_iter()
-            .map(|row| {
-                let offset = row.offset();
-                let fields = row.into_fields();
-                let row = if except {
-                    let mut retained_keys = Vec::new();
-                    let retained = fields
-                        .into_iter()
-                        .enumerate()
-                        .filter_map(|(index, cell)| {
-                            if seen.contains(&index) {
-                                return None;
-                            }
-                            if keys.is_empty() {
-                                retained_keys.push(index.to_string());
-                            }
-                            Some(cell)
-                        })
-                        .collect();
-                    let keys = if keys.is_empty() {
-                        retained_keys.into()
-                    } else {
-                        keys.clone()
-                    };
-                    Record::new(offset, retained).with_keys(keys)
-                } else {
-                    let retained = selected
-                        .iter()
-                        .map(|&index| fields.get(index).cloned().flatten())
-                        .collect();
-                    Record::new(offset, retained).with_keys(select_keys.clone())
-                };
-                budget.charge(&row)?;
-                Ok(row)
-            })
-            .collect::<Result<_>>()?;
-        Ok(ResultSet { header, rows })
+                .enumerate()
+                .filter(|(index, _)| !seen.contains(index));
+            budget.charge_bytes(record_bytes(
+                retained.clone().count(),
+                retained
+                    .clone()
+                    .filter_map(|(_, cell)| cell.as_ref().map(String::len)),
+            ))?;
+            let keys = if table.header.is_empty() {
+                let indexes = retained.map(|(index, _)| index);
+                budget.charge_bytes(key_bytes(indexes.clone().map(numeric_key_len)))?;
+                indexes.map(|index| index.to_string()).collect()
+            } else {
+                header.clone()
+            };
+            let fields = fields
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| !seen.contains(index))
+                .map(|(_, cell)| cell)
+                .collect();
+            rows.push(Record::new(offset, fields).with_keys(keys));
+        }
+        Ok(ResultSet::from_parts(header, rows, limits))
     }
 }
 
@@ -522,6 +550,13 @@ enum Right {
     Literal(Value),
     Column(ColumnRef),
 }
+type Comparator = Box<dyn Fn(&Record, &Record) -> Ordering + Send + Sync>;
+
+enum OrderBy {
+    Column(ColumnRef, SortDirection),
+    Comparator(Comparator),
+}
+
 type Predicate = Box<dyn Fn(&Record) -> bool + Send + Sync>;
 
 enum Test {
@@ -562,7 +597,7 @@ impl Test {
 #[derive(Default)]
 pub struct Statement {
     predicates: Vec<(Join, Test)>,
-    order: Vec<(ColumnRef, SortDirection)>,
+    order: Vec<OrderBy>,
     offset: usize,
     limit: Option<usize>,
     projection: Option<Projection>,
@@ -620,7 +655,19 @@ impl Statement {
 
     /// Adds a column ordering like PHP's `Statement::orderBy`.
     pub fn order_by(mut self, column: impl Into<ColumnRef>, direction: SortDirection) -> Self {
-        self.order.push((column.into(), direction));
+        self.order.push(OrderBy::Column(column.into(), direction));
+        self
+    }
+
+    /// Adds a record comparator like PHP's `Statement::orderBy(callable)`.
+    ///
+    /// For example, `Statement::new().order_by_comparator(|a, b| b.offset().cmp(&a.offset()))`
+    /// orders rows by descending original offset.
+    pub fn order_by_comparator(
+        mut self,
+        compare: impl Fn(&Record, &Record) -> Ordering + Send + Sync + 'static,
+    ) -> Self {
+        self.order.push(OrderBy::Comparator(Box::new(compare)));
         self
     }
 
@@ -684,11 +731,12 @@ impl Statement {
             .map(|(_, test)| test.prepare(limits))
             .collect::<Result<Vec<_>>>()?;
         let records = reader.records_with_header(header)?;
-        let header = records.header().to_vec();
+        let header = records.shared_header();
         let maximum = self.limit.unwrap_or(usize::MAX);
         let mut rows = Vec::new();
         let mut skip = self.offset;
-        let mut budget = PaddingBudget::new(limits);
+        let mut budget = MaterializedBudget::new(limits);
+        budget.charge_keys(header.iter())?;
         let sorting = !self.order.is_empty();
         if maximum != 0 {
             for row in records {
@@ -698,8 +746,10 @@ impl Statement {
                 }
                 if sorting {
                     check(LimitKind::SortRecords, limits.max_sort_records, rows.len() + 1)?;
-                    for (column, _) in &self.order {
-                        column.operand(&row)?;
+                    for order in &self.order {
+                        if let OrderBy::Column(column, _) = order {
+                            column.operand(&row)?;
+                        }
                     }
                 } else if skip != 0 {
                     skip -= 1;
@@ -719,14 +769,17 @@ impl Statement {
             rows = stable_merge(rows, |a, b| {
                 self.order
                     .iter()
-                    .map(|(column, direction)| {
-                        let a = column.get(a).map_or(Operand::Null, Operand::Text);
-                        let b = column.get(b).map_or(Operand::Null, Operand::Text);
-                        let comparison = a.cmp(b);
-                        if *direction == SortDirection::Descending {
-                            comparison.reverse()
-                        } else {
-                            comparison
+                    .map(|order| match order {
+                        OrderBy::Comparator(compare) => compare(a, b),
+                        OrderBy::Column(column, direction) => {
+                            let a = column.get(a).map_or(Operand::Null, Operand::Text);
+                            let b = column.get(b).map_or(Operand::Null, Operand::Text);
+                            let comparison = a.cmp(b);
+                            if *direction == SortDirection::Descending {
+                                comparison.reverse()
+                            } else {
+                                comparison
+                            }
                         }
                     })
                     .find(|order| !order.is_eq())
@@ -737,9 +790,9 @@ impl Statement {
             .take(maximum)
             .collect();
         }
-        let table = ResultSet { header, rows };
+        let table = ResultSet::from_parts(header, rows, limits);
         match self.projection {
-            Some(projection) => projection.apply(table, limits),
+            Some(projection) => projection.apply(table),
             None => Ok(table),
         }
     }

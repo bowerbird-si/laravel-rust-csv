@@ -1,0 +1,3 @@
+label,count,price,available,category,note
+"multi
+line",0,1e10,1,Active,"two ""quotes"""

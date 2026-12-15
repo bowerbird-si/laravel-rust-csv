@@ -100,6 +100,9 @@ impl Record {
     }
 }
 
+/// # Panics
+///
+/// Panics for an out-of-range index. Use [`Record::get`] with untrusted schemas.
 impl Index<usize> for Record {
     type Output = Option<String>;
 
@@ -108,6 +111,9 @@ impl Index<usize> for Record {
     }
 }
 
+/// # Panics
+///
+/// Panics for an unknown column name. Use [`Record::get_by_name`] with untrusted schemas.
 impl Index<&str> for Record {
     type Output = Option<String>;
 
@@ -120,26 +126,57 @@ impl Index<&str> for Record {
     }
 }
 
-// A short row can gain many null slots after header mapping. Account for
-// these generated slots separately from the bytes consumed by the parser.
-pub(crate) struct PaddingBudget {
+#[derive(Clone, Copy)]
+pub(crate) struct MaterializedBudget {
     used: usize,
     limit: usize,
 }
 
-impl PaddingBudget {
+impl MaterializedBudget {
     pub(crate) fn new(limits: Limits) -> Self {
         Self {
             used: 0,
-            limit: limits.max_input_bytes,
+            limit: limits.max_materialized_bytes,
         }
     }
 
+    pub(crate) fn charge_bytes(&mut self, bytes: usize) -> Result<()> {
+        let total = self.used.saturating_add(bytes);
+        check(LimitKind::MaterializedBytes, self.limit, total)?;
+        self.used = total;
+        Ok(())
+    }
+
     pub(crate) fn charge(&mut self, row: &Record) -> Result<()> {
-        let missing = row.as_slice().iter().filter(|field| field.is_none()).count();
-        let bytes = missing.saturating_mul(std::mem::size_of::<Option<String>>());
-        self.used = self.used.saturating_add(bytes);
-        check(LimitKind::InputBytes, self.limit, self.used)
+        self.charge_bytes(record_bytes(
+            row.fields.len(),
+            row.fields.iter().flatten().map(String::len),
+        ))
+    }
+
+    pub(crate) fn charge_keys<'a>(&mut self, keys: impl IntoIterator<Item = &'a String>) -> Result<()> {
+        self.charge_bytes(key_bytes(keys.into_iter().map(String::len)))
+    }
+}
+
+pub(crate) fn record_bytes(width: usize, lengths: impl IntoIterator<Item = usize>) -> usize {
+    lengths.into_iter().fold(
+        size_of::<Record>().saturating_add(width.saturating_mul(size_of::<Option<String>>())),
+        usize::saturating_add,
+    )
+}
+
+pub(crate) fn key_bytes(lengths: impl IntoIterator<Item = usize>) -> usize {
+    lengths.into_iter().fold(0usize, |total, length| {
+        total.saturating_add(size_of::<String>()).saturating_add(length)
+    })
+}
+
+pub(crate) fn numeric_key_len(index: usize) -> usize {
+    if index == 0 {
+        1
+    } else {
+        index.ilog10() as usize + 1
     }
 }
 

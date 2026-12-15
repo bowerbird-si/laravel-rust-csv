@@ -1,5 +1,6 @@
-use crate::record::{Formatter, Validator};
-use crate::{Bom, CsvControl, CsvError, Result};
+use crate::error::check;
+use crate::record::{Formatter, Validator, validate_fields};
+use crate::{Bom, CsvControl, CsvError, EscapeFormula, LimitKind, Limits, Result};
 use std::io::Write;
 
 const NON_NUMERIC_DOT: &str =
@@ -58,6 +59,9 @@ pub struct Writer<W> {
     since_flush: usize,
     started: bool,
     failed: bool,
+    limits: Limits,
+    output_bytes: usize,
+    formula_escaper: Option<EscapeFormula>,
     formatters: Vec<Formatter>,
     validators: Vec<(String, Validator)>,
     consistency: Option<ColumnConsistency>,
@@ -76,6 +80,9 @@ impl<W: Write> Writer<W> {
             since_flush: 0,
             started: false,
             failed: false,
+            limits: Limits::unlimited(),
+            output_bytes: 0,
+            formula_escaper: None,
             formatters: Vec::new(),
             validators: Vec::new(),
             consistency: None,
@@ -158,6 +165,21 @@ impl<W: Write> Writer<W> {
         Ok(self)
     }
 
+    /// Bounds fields, encoded records and output bytes for PHP's `Writer::insertOne` equivalent.
+    pub fn limits(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
+    }
+
+    /// Applies PHP's `EscapeFormula` after application formatters.
+    ///
+    /// For spreadsheet output, use `escape(None)` and the strict escaper with the
+    /// verified HTTP dialect. The strict escaper also guards first-record separator directives.
+    pub fn formula_escaper(mut self, escaper: EscapeFormula) -> Self {
+        self.formula_escaper = Some(escaper);
+        self
+    }
+
     /// Appends a transform like PHP's `AbstractCsv::addFormatter`.
     pub fn add_formatter(
         mut self,
@@ -197,13 +219,24 @@ impl<W: Write> Writer<W> {
                 "CSV writer cannot continue after an I/O failure",
             ));
         }
-        let formatted;
         let mut row = row.as_ref();
-        if !self.formatters.is_empty() {
-            formatted = self
-                .formatters
-                .iter()
-                .fold(row.to_vec(), |fields, formatter| formatter(fields));
+        validate_fields(row, self.limits)?;
+        let formatted;
+        if !self.formatters.is_empty() || self.formula_escaper.is_some() {
+            let mut fields = row.to_vec();
+            for formatter in &self.formatters {
+                fields = formatter(fields);
+                validate_fields(&fields, self.limits)?;
+            }
+            if let Some(escaper) = &self.formula_escaper {
+                fields = if self.started {
+                    escaper.escape_record(fields)
+                } else {
+                    escaper.escape_first_record(fields)
+                };
+                validate_fields(&fields, self.limits)?;
+            }
+            formatted = fields;
             row = &formatted;
         }
         for (name, validate) in &mut self.validators {
@@ -213,6 +246,20 @@ impl<W: Write> Writer<W> {
                 });
             }
         }
+        let mut encoded = Vec::new();
+        for (index, field) in row.iter().enumerate() {
+            if index != 0 {
+                self.append(&mut encoded, &[self.control.delimiter_byte()])?;
+            }
+            self.encode_field(field.as_deref().unwrap_or_default(), &mut encoded)?;
+        }
+        self.append(&mut encoded, self.end_of_line.as_bytes())?;
+        let bom_bytes = if self.started {
+            0
+        } else {
+            self.bom.map_or(0, Bom::len)
+        };
+        self.check_output(encoded.len().saturating_add(bom_bytes))?;
         if let Some(consistency) = &mut self.consistency
             && !consistency.validate(row)
         {
@@ -220,15 +267,6 @@ impl<W: Write> Writer<W> {
                 validator: "column_consistency".to_owned(),
             });
         }
-
-        let mut encoded = Vec::new();
-        for (index, field) in row.iter().enumerate() {
-            if index != 0 {
-                encoded.push(self.control.delimiter_byte());
-            }
-            self.encode_field(field.as_deref().unwrap_or_default(), &mut encoded)?;
-        }
-        encoded.extend_from_slice(self.end_of_line.as_bytes());
         self.write_bom()?;
         self.write_bytes(&encoded)?;
         if let Some(threshold) = self.flush_threshold {
@@ -276,10 +314,11 @@ impl<W: Write> Writer<W> {
 
     fn write_bom(&mut self) -> Result<()> {
         if !self.started {
-            self.started = true;
             if let Some(bom) = self.bom {
+                self.check_output(bom.len())?;
                 self.write_bytes(bom.as_bytes())?;
             }
+            self.started = true;
         }
         Ok(())
     }
@@ -287,7 +326,30 @@ impl<W: Write> Writer<W> {
     fn write_bytes(&mut self, bytes: &[u8]) -> Result<()> {
         let result = self.output.write_all(bytes);
         self.failed = result.is_err();
-        Ok(result?)
+        result?;
+        self.output_bytes = self.output_bytes.saturating_add(bytes.len());
+        Ok(())
+    }
+
+    fn check_output(&self, bytes: usize) -> Result<()> {
+        check(
+            LimitKind::OutputBytes,
+            self.limits.max_output_bytes,
+            self.output_bytes.saturating_add(bytes),
+        )
+    }
+
+    fn append(&self, output: &mut Vec<u8>, bytes: &[u8]) -> Result<()> {
+        let length = output.len().saturating_add(bytes.len());
+        check(LimitKind::RecordBytes, self.limits.max_record_bytes, length)?;
+        let bom_bytes = if self.started {
+            0
+        } else {
+            self.bom.map_or(0, Bom::len)
+        };
+        self.check_output(length.saturating_add(bom_bytes))?;
+        output.extend_from_slice(bytes);
+        Ok(())
     }
 
     fn encode_field(&self, field: &str, output: &mut Vec<u8>) -> Result<()> {
@@ -298,10 +360,10 @@ impl<W: Write> Writer<W> {
             let escape = escape.ok_or(CsvError::InvalidArgument(ESCAPE_REQUIRED))?;
             for byte in field.bytes() {
                 match byte {
-                    b'\n' => output.extend([escape, b'n']),
-                    b'\r' => output.extend([escape, b'r']),
-                    b if b == delimiter || b == escape => output.extend([escape, b]),
-                    b => output.push(b),
+                    b'\n' => self.append(output, &[escape, b'n'])?,
+                    b'\r' => self.append(output, &[escape, b'r'])?,
+                    b if b == delimiter || b == escape => self.append(output, &[escape, b])?,
+                    b => self.append(output, &[b])?,
                 }
             }
             return Ok(());
@@ -320,20 +382,20 @@ impl<W: Write> Writer<W> {
             }
         };
         if !quote {
-            output.extend_from_slice(field.as_bytes());
+            self.append(output, field.as_bytes())?;
             return Ok(());
         }
 
-        output.push(enclosure);
+        self.append(output, &[enclosure])?;
         let mut previous_escape = false;
         for byte in field.bytes() {
             if byte == enclosure && !previous_escape {
-                output.push(byte);
+                self.append(output, &[byte])?;
             }
-            output.push(byte);
+            self.append(output, &[byte])?;
             previous_escape = self.quoting == Quoting::Minimal && Some(byte) == escape;
         }
-        output.push(enclosure);
+        self.append(output, &[enclosure])?;
         Ok(())
     }
 }

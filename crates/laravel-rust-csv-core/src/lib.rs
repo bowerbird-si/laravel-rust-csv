@@ -28,7 +28,7 @@
 //! let guard = EscapeFormula::strict();
 //! let mut out = Writer::new(Vec::new())
 //!     .escape(None)?
-//!     .add_formatter(move |row| guard.escape_record(row));
+//!     .formula_escaper(guard);
 //! out.insert_one([Some("=1+1".to_owned())])?;
 //! assert_eq!(out.to_bytes(), b"'=1+1\n");
 //! # Ok::<(), laravel_rust_csv_core::CsvError>(())

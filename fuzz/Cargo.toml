@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+serde = { version = "1", features = ["derive"] }
 laravel-rust-csv-core = { path = "../crates/laravel-rust-csv-core" }
 
 [workspace]
@@ -38,6 +39,13 @@ bench = false
 [[bin]]
 name = "escape_formula"
 path = "fuzz_targets/escape_formula.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "deserialize_csv"
+path = "fuzz_targets/deserialize_csv.rs"
 test = false
 doc = false
 bench = false

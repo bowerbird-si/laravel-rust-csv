@@ -1,5 +1,7 @@
 use crate::error::check;
-use crate::record::{Fields, Formatter, Keys, PaddingBudget, validate_fields, validate_keys};
+use crate::record::{
+    Fields, Formatter, Keys, MaterializedBudget, key_bytes, record_bytes, validate_fields, validate_keys,
+};
 use crate::{Bom, ColumnRef, CsvControl, CsvError, LimitKind, Limits, Record, Result, ResultSet};
 use serde::de::DeserializeOwned;
 use std::cell::RefCell;
@@ -289,6 +291,26 @@ impl Records<'_> {
     pub fn header(&self) -> &[String] {
         &self.prepared.header
     }
+
+    pub(crate) fn shared_header(&self) -> Keys {
+        self.prepared.header.clone()
+    }
+
+    fn remap(&self, row: Record) -> Result<Record> {
+        let keys = &self.prepared.header;
+        let width = if keys.is_empty() {
+            row.as_slice().len()
+        } else {
+            keys.len()
+        };
+        let lengths = row.as_slice().iter().take(width).flatten().map(String::len);
+        check(
+            LimitKind::MaterializedBytes,
+            self.limits.max_materialized_bytes,
+            record_bytes(width, lengths),
+        )?;
+        Ok(row.remap(keys.clone()))
+    }
 }
 
 impl Iterator for Records<'_> {
@@ -317,17 +339,18 @@ impl Iterator for Records<'_> {
                 continue;
             }
 
-            let record = record.remap(self.prepared.header.clone());
-            if self.formatters.is_empty() {
-                return Some(Ok(record));
-            }
-            let offset = record.offset();
-            let fields = self
-                .formatters
-                .iter()
-                .fold(record.into_fields(), |current, formatter| formatter(current));
-            let result = validate_fields(&fields, self.limits)
-                .map(|_| Record::new(offset, fields).remap(self.prepared.header.clone()));
+            let result = self.remap(record).and_then(|record| {
+                if self.formatters.is_empty() {
+                    return Ok(record);
+                }
+                let offset = record.offset();
+                let fields = self
+                    .formatters
+                    .iter()
+                    .fold(record.into_fields(), |current, formatter| formatter(current));
+                validate_fields(&fields, self.limits)?;
+                self.remap(Record::new(offset, fields))
+            });
             self.done = result.is_err();
             return Some(result);
         }
@@ -535,6 +558,7 @@ impl<'a> Reader<'a> {
             return Ok(());
         }
         if let Some(offset) = self.header_offset {
+            let mut budget = MaterializedBudget::new(self.limits);
             loop {
                 let row = prepared
                     .parser
@@ -545,6 +569,11 @@ impl<'a> Reader<'a> {
                     if row.as_slice().is_empty() {
                         return Err(CsvError::SyntaxError { offset: Some(offset) });
                     }
+                    budget.charge_bytes(key_bytes(
+                        row.as_slice()
+                            .iter()
+                            .map(|cell| cell.as_ref().map_or(0, String::len)),
+                    ))?;
                     let names: Vec<_> = row
                         .into_fields()
                         .into_iter()
@@ -555,6 +584,7 @@ impl<'a> Reader<'a> {
                     break;
                 }
                 if keep_prefix {
+                    budget.charge(&row)?;
                     prepared.prefix.push_back(row);
                 }
             }
@@ -602,6 +632,7 @@ impl<'a> Reader<'a> {
 
     /// Overrides the header like PHP's `Reader::getRecords($header)`.
     pub fn records_with_header(&self, header: &[String]) -> Result<Records<'_>> {
+        MaterializedBudget::new(self.limits).charge_keys(header)?;
         validate_keys(header, self.limits)?;
         let mut prepared = if let Source::Stream(stream) = &self.source {
             let mut state = stream.borrow_mut();
@@ -708,12 +739,18 @@ impl<'a> Reader<'a> {
     /// Remaps the table header like PHP's `Reader::mapHeader`.
     pub fn map_header(&self, header: &[String]) -> Result<ResultSet> {
         let records = self.records_with_header(header)?;
-        let header = records.header().to_vec();
-        Ok(ResultSet::new(header, self.collect_rows(records)?))
+        let header = records.shared_header();
+        let rows = self.collect_rows(&header, records)?;
+        Ok(ResultSet::from_parts(header, rows, self.limits))
     }
 
-    fn collect_rows(&self, records: impl Iterator<Item = Result<Record>>) -> Result<Vec<Record>> {
-        let mut budget = PaddingBudget::new(self.limits);
+    fn collect_rows(
+        &self,
+        header: &[String],
+        records: impl Iterator<Item = Result<Record>>,
+    ) -> Result<Vec<Record>> {
+        let mut budget = MaterializedBudget::new(self.limits);
+        budget.charge_keys(header)?;
         records
             .map(|row| {
                 let row = row?;
@@ -733,12 +770,27 @@ impl<'a> Reader<'a> {
         crate::Statement::new().select_all_except(columns).process(self)
     }
 
+    /// Finds all RFC 7111 fragments like PHP's `Reader::matching`.
+    pub fn matching(&self, expression: &str) -> Result<Vec<ResultSet>> {
+        crate::FragmentFinder.find_all(expression, self)
+    }
+
+    /// Finds the first RFC 7111 fragment like PHP's `Reader::matchingFirst`.
+    pub fn matching_first(&self, expression: &str) -> Result<Option<ResultSet>> {
+        crate::FragmentFinder.find_first(expression, self)
+    }
+
+    /// Requires a matching RFC 7111 fragment like PHP's `Reader::matchingFirstOrFail`.
+    pub fn matching_first_or_fail(&self, expression: &str) -> Result<ResultSet> {
+        crate::FragmentFinder.find_first_or_fail(expression, self)
+    }
+
     /// Filters records like PHP's `Reader::filter`.
     pub fn filter(&self, predicate: impl Fn(&Record) -> bool) -> Result<ResultSet> {
         let rows = self.records()?;
-        let header = rows.header().to_vec();
-        let rows = self.collect_rows(rows.filter(|r| r.as_ref().map_or(true, &predicate)))?;
-        Ok(ResultSet::new(header, rows))
+        let header = rows.shared_header();
+        let rows = self.collect_rows(&header, rows.filter(|r| r.as_ref().map_or(true, &predicate)))?;
+        Ok(ResultSet::from_parts(header, rows, self.limits))
     }
 
     /// Takes a positional subset like PHP's `Reader::slice`.
@@ -752,9 +804,10 @@ impl<'a> Reader<'a> {
     /// Ranks records like PHP's `Reader::sorted`.
     pub fn sorted(&self, compare: impl FnMut(&Record, &Record) -> std::cmp::Ordering) -> Result<ResultSet> {
         let records = self.records()?;
-        let header = records.header().to_vec();
+        let header = records.shared_header();
         let mut rows = Vec::new();
-        let mut budget = PaddingBudget::new(self.limits);
+        let mut budget = MaterializedBudget::new(self.limits);
+        budget.charge_keys(header.iter())?;
         for row in records {
             check(
                 LimitKind::SortRecords,
@@ -766,7 +819,7 @@ impl<'a> Reader<'a> {
             rows.push(row);
         }
         rows.sort_by(compare);
-        Ok(ResultSet::new(header, rows))
+        Ok(ResultSet::from_parts(header, rows, self.limits))
     }
 
     /// Visits records until the callback returns false, like PHP's `Reader::each`.
@@ -804,14 +857,16 @@ impl<'a> Reader<'a> {
             return Err(CsvError::InvalidArgument("CSV chunk size must be positive"));
         }
         let mut records = self.records()?;
-        let header = records.header().to_vec();
+        let header = records.shared_header();
+        let mut initial_budget = MaterializedBudget::new(self.limits);
+        initial_budget.charge_keys(header.iter())?;
         let mut done = false;
         Ok(std::iter::from_fn(move || {
             if done {
                 return None;
             }
             let mut rows = Vec::new();
-            let mut budget = PaddingBudget::new(self.limits);
+            let mut budget = initial_budget;
             for index in 0..size {
                 match records.next() {
                     Some(Ok(row)) => {
@@ -819,13 +874,13 @@ impl<'a> Reader<'a> {
                             done = true;
                             return Some(Err(error));
                         }
-                        rows.push(Record::new(index, row.into_fields()));
+                        rows.push(Record::new(index, row.into_fields()).with_keys(header.clone()));
                     }
                     Some(Err(error)) => return Some(Err(error)),
                     None => break,
                 }
             }
-            (!rows.is_empty()).then(|| Ok(ResultSet::new(header.clone(), rows)))
+            (!rows.is_empty()).then(|| Ok(ResultSet::from_parts(header.clone(), rows, self.limits)))
         }))
     }
 

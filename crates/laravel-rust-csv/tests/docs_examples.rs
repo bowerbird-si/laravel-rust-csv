@@ -54,7 +54,7 @@ fn docs_writing_and_converters_examples() -> Result<()> {
         .quoting(Quoting::Minimal)?
         .output_bom(Some(Bom::Utf8))?
         .column_consistency(ColumnConsistency::auto())
-        .add_formatter(move |row| guard.escape_record(row));
+        .formula_escaper(guard);
 
     writer.insert_one([Some("name".to_owned()), Some("note".to_owned())])?;
     writer.insert_one([Some("Alice".to_owned()), Some("=SUM(A1:A2)".to_owned())])?;

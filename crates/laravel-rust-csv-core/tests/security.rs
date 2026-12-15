@@ -288,6 +288,10 @@ fn regular_expressions_enforce_source_and_compiled_size_limits() {
     let reader = reader.limits(Limits::strict());
     let statement = Statement::new().and_where(0isize, Value::from("/^ab+$/i"), Comparison::Regexp);
     assert_eq!(statement.process(&reader).unwrap().len(), 1);
+    for pattern in [r"/^a(?=b)/", r"/(b)\1/"] {
+        let statement = Statement::new().and_where(0isize, Value::from(pattern), Comparison::Regexp);
+        assert!(matches!(statement.process(&reader), Err(CsvError::Query)));
+    }
 }
 
 #[derive(Debug, Deserialize, PartialEq)]
@@ -348,14 +352,19 @@ fn serde_maps_named_and_positional_records() {
 
 #[test]
 fn buffer_uses_rust_record_iterators() {
-    let reader = Reader::from_str("a,b\n1,2\n").limits(Limits::strict().with_max_input_bytes(8));
+    let maximum = 2 * (size_of::<laravel_rust_csv_core::Record>() + 2 * size_of::<Option<String>>() + 2);
+    let reader = Reader::from_str("a,b\n1,2\n").limits(
+        Limits::strict()
+            .with_max_input_bytes(8)
+            .with_max_materialized_bytes(maximum),
+    );
     let mut buffer = Buffer::from_reader(&reader).unwrap();
     assert_eq!(buffer.records().count(), 2);
     let proposed = vec![Some("too long".to_owned()), None];
     limit(
         buffer.update(|_| true, proposed).unwrap_err(),
-        LimitKind::InputBytes,
-        8,
+        LimitKind::MaterializedBytes,
+        maximum,
     );
     assert_eq!(buffer.records().next().unwrap().get(0), Some("a"));
 }
@@ -467,13 +476,17 @@ fn materializing_jagged_records_bounds_generated_padding() {
     let reader = Reader::from_str("a,b,c,d,e\nx\nx\nx\n")
         .header_offset(Some(0))
         .unwrap()
-        .limits(Limits::strict().with_max_input_bytes(64));
+        .limits(Limits::strict().with_max_materialized_bytes(300));
     assert_eq!(reader.count().unwrap(), 3);
-    limit(reader.result_set().unwrap_err(), LimitKind::InputBytes, 64);
+    limit(
+        reader.result_set().unwrap_err(),
+        LimitKind::MaterializedBytes,
+        300,
+    );
     limit(
         Statement::new().process(&reader).unwrap_err(),
-        LimitKind::InputBytes,
-        64,
+        LimitKind::MaterializedBytes,
+        300,
     );
 }
 
@@ -521,4 +534,249 @@ fn html_without_sections_and_delimiter_sampling_match_php() {
     assert_eq!(stats[&b','], 0);
     let stats = laravel_rust_csv_core::Info::delimiter_stats(&reader, b",;", -1).unwrap();
     assert_eq!(stats[&b','], 3);
+}
+
+#[test]
+fn buffered_converters_limit_repeated_header_keys() -> laravel_rust_csv_core::Result<()> {
+    let name = "column".repeat(12);
+    let csv = format!("{name}\na\nb\nc\n");
+    let maximum = 200;
+    let reader = Reader::from_str(&csv)
+        .header_offset(Some(0))?
+        .limits(Limits::default().with_max_output_bytes(maximum));
+    for result in [
+        JsonConverter::new().encode(&reader),
+        HtmlConverter::new().td("data-column")?.convert(&reader, &[], &[]),
+        XmlConverter::new().field_element(None, "")?.import(&reader),
+    ] {
+        limit(result.unwrap_err(), LimitKind::OutputBytes, maximum);
+    }
+    let json = JsonConverter::new().max_output_bytes(300).encode(&reader)?;
+    assert_eq!(json.matches(&name).count(), 3);
+    Ok(())
+}
+
+#[test]
+fn json_save_counts_bytes_and_checks_budget_before_opening_file() -> laravel_rust_csv_core::Result<()> {
+    let reader = Reader::from_str("x\né/\n").header_offset(Some(0))?;
+    let file = tempfile::NamedTempFile::new()?;
+    let expected = br#"[{"x":"\u00e9\/"}]"#;
+    assert_eq!(JsonConverter::new().save(&reader, file.path())?, expected.len());
+    assert_eq!(std::fs::read(file.path())?, expected);
+
+    let maximum = expected.len() - 1;
+    limit(
+        JsonConverter::new()
+            .max_output_bytes(maximum)
+            .save(&reader, file.path())
+            .unwrap_err(),
+        LimitKind::OutputBytes,
+        maximum,
+    );
+    assert_eq!(std::fs::read(file.path())?, expected);
+    Ok(())
+}
+
+#[test]
+fn dense_empty_fields_charge_every_materialized_slot() -> laravel_rust_csv_core::Result<()> {
+    use laravel_rust_csv_core::Record;
+    let budget = size_of::<Record>() + 16 * size_of::<Option<String>>();
+    let limits = Limits::strict().with_max_materialized_bytes(budget);
+    let reader = Reader::from_str(&",,,,,,,,,,,,,,,\n".repeat(3)).limits(limits);
+    assert!(
+        reader
+            .first()?
+            .unwrap()
+            .as_slice()
+            .iter()
+            .all(|cell| cell.as_deref() == Some(""))
+    );
+    assert_eq!(reader.count()?, 3);
+    for result in [
+        reader.result_set(),
+        reader.sorted(|_, _| std::cmp::Ordering::Equal),
+        reader.select(&[0.into()]),
+        reader.select_all_except(&[0.into()]),
+        reader.chunk_by(2)?.next().unwrap(),
+    ] {
+        limit(result.unwrap_err(), LimitKind::MaterializedBytes, budget);
+    }
+    assert!(matches!(
+        Buffer::from_reader(&reader),
+        Err(CsvError::LimitExceeded {
+            kind: LimitKind::MaterializedBytes,
+            ..
+        })
+    ));
+    let mut buffer = Buffer::with_limits(Vec::new(), limits)?;
+    let fields = vec![Some(String::new()); 16];
+    buffer.insert(fields.clone())?;
+    limit(
+        buffer.insert(fields).unwrap_err(),
+        LimitKind::MaterializedBytes,
+        budget,
+    );
+    assert_eq!(buffer.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn late_header_bounds_buffered_prefix() -> laravel_rust_csv_core::Result<()> {
+    let csv = b",,,,,,,\n,,,,,,,\nname\n";
+    let maximum = size_of::<laravel_rust_csv_core::Record>() + 8 * size_of::<Option<String>>();
+    let reader = Reader::from_reader(Cursor::new(csv))
+        .header_offset(Some(2))?
+        .limits(Limits::strict().with_max_materialized_bytes(maximum));
+    limit(
+        reader.header().unwrap_err(),
+        LimitKind::MaterializedBytes,
+        maximum,
+    );
+    Ok(())
+}
+
+#[test]
+fn reader_matching_shares_budget_across_jagged_projections() -> laravel_rust_csv_core::Result<()> {
+    let data = format!("{}\n{}", ",".repeat(15), "x\n".repeat(12));
+    let maximum = 3_500;
+    let reader = Reader::from_str(&data).limits(Limits::strict().with_max_materialized_bytes(maximum));
+    let selection = "cell=2,1-7,16;8,1-13,16";
+    assert!(reader.matching("cell=2,1-7,16").is_ok());
+    assert!(reader.matching("cell=8,1-13,16").is_ok());
+    limit(
+        reader.matching(selection).unwrap_err(),
+        LimitKind::MaterializedBytes,
+        maximum,
+    );
+    assert_eq!(reader.matching_first(selection)?.unwrap().len(), 6);
+    assert_eq!(
+        reader.matching_first_or_fail(selection)?.records()[0].keys()[15],
+        "15"
+    );
+
+    let table = reader.result_set()?;
+    let columns: Vec<_> = (0..16).map(ColumnRef::Index).collect();
+    limit(
+        table.select(&columns).unwrap_err(),
+        LimitKind::MaterializedBytes,
+        maximum,
+    );
+    Ok(())
+}
+
+#[test]
+fn transcoding_stops_at_output_limit_for_latin1_and_unicode_boms() -> laravel_rust_csv_core::Result<()> {
+    let limits = Limits::strict().with_max_output_bytes(3);
+    let latin = CharsetConverter::new("ISO-8859-1", "UTF-8")?;
+    limit(
+        latin
+            .convert_stream_with_limits(Cursor::new([0xe9; 2]), limits, false)
+            .unwrap_err(),
+        LimitKind::OutputBytes,
+        3,
+    );
+    for bom in [Bom::Utf16Le, Bom::Utf16Be, Bom::Utf32Le, Bom::Utf32Be] {
+        let converter = CharsetConverter::new("UTF-8", bom.encoding())?;
+        let mut bytes = bom.as_bytes().to_vec();
+        bytes.extend(converter.convert("éA".as_bytes())?);
+        assert_eq!(
+            latin.convert_skipping_bom_with_limits(&bytes, limits)?,
+            "éA".as_bytes()
+        );
+        bytes.extend(converter.convert(b"B")?);
+        limit(
+            latin
+                .convert_skipping_bom_with_limits(&bytes, limits)
+                .unwrap_err(),
+            LimitKind::OutputBytes,
+            3,
+        );
+    }
+    // A surrogate pair crossing the 8 KiB input chunk must decode as one scalar.
+    let encode = CharsetConverter::new("UTF-8", "UTF-16LE")?;
+    let text = format!("{}😀", "a".repeat(4095));
+    let bytes = encode.convert(text.as_bytes())?;
+    let decode = CharsetConverter::new("UTF-16LE", "UTF-8")?;
+    assert_eq!(decode.convert(&bytes)?, text.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn strict_formula_escapes_full_width_and_accepts_unicode_triggers() -> laravel_rust_csv_core::Result<()> {
+    let escape = EscapeFormula::strict().with_special_chars(["※"])?;
+    for value in ["＝1+1", "＋1", "－1", "＠SUM", "\u{feff} \t＝1", "※custom"] {
+        let guarded = escape.escape_cell(value);
+        assert_eq!(guarded, format!("'{value}"));
+        assert_eq!(escape.unescape_cell(&guarded), value);
+    }
+    assert!(EscapeFormula::new().with_special_chars(["※"]).is_err());
+    assert!(escape.with_special_chars(["a※"]).is_err());
+    Ok(())
+}
+
+#[test]
+fn writer_flushes_on_threshold_and_after_insert_all() -> laravel_rust_csv_core::Result<()> {
+    #[derive(Default)]
+    struct Sink {
+        bytes: usize,
+        flush_at: Vec<usize>,
+    }
+
+    impl io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.bytes += bytes.len();
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.flush_at.push(self.bytes);
+            Ok(())
+        }
+    }
+
+    let mut sink = Sink::default();
+    let mut writer = Writer::new(&mut sink).flush_threshold(Some(2))?;
+    writer.insert_all((0..5).map(|_| [Some("a".to_owned())]))?;
+    assert_eq!(sink.flush_at, [4, 8, 10]);
+    Ok(())
+}
+
+#[test]
+fn buffer_truncate_empties_all_rows() -> laravel_rust_csv_core::Result<()> {
+    let mut buffer = Buffer::from_reader(&Reader::from_str("a,b\n1,2\n3,4\n").header_offset(Some(0))?)?;
+    assert_eq!(buffer.len(), 2);
+    buffer.truncate();
+    assert_eq!(buffer.len(), 0);
+    assert!(buffer.is_empty());
+    assert_eq!(buffer.records().count(), 0);
+    assert_eq!(buffer.header(), ["a", "b"]);
+    assert_eq!(buffer.insert(vec![Some("5".to_owned()), None])?, 0);
+    Ok(())
+}
+
+#[test]
+fn reader_prepends_non_utf8_boms_in_bytes_and_chunks() -> laravel_rust_csv_core::Result<()> {
+    for bom in [Bom::Utf16Le, Bom::Utf16Be, Bom::Utf32Le, Bom::Utf32Be] {
+        let reader = Reader::from_str("\u{feff}a,b\n").output_bom(Some(bom));
+        assert_eq!(reader.to_bytes()?, [bom.as_bytes(), b"a,b\n"].concat());
+        let chunks = reader
+            .chunk(3)?
+            .collect::<laravel_rust_csv_core::Result<Vec<_>>>()?;
+        assert_eq!(chunks, [bom.as_bytes(), b"a,b", b"\n"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn statement_orders_with_custom_comparator_and_column_tiebreaker() -> laravel_rust_csv_core::Result<()> {
+    let reader = Reader::from_reader(Cursor::new(b"b,xx\nc,x\na,xx\nd,xxx\n"));
+    let result = Statement::new()
+        .order_by_comparator(|a, b| a.get(1).map(str::len).cmp(&b.get(1).map(str::len)))
+        .order_by_asc(0)
+        .process(&reader)?;
+    assert_eq!(
+        result.records().iter().map(|row| row.get(0)).collect::<Vec<_>>(),
+        [Some("c"), Some("a"), Some("b"), Some("d")]
+    );
+    Ok(())
 }

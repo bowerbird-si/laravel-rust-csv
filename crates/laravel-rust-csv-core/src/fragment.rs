@@ -1,5 +1,6 @@
 use crate::error::check;
-use crate::{ColumnRef, CsvError, LimitKind, Reader, Result, ResultSet};
+use crate::record::MaterializedBudget;
+use crate::{CsvError, LimitKind, Reader, Result, ResultSet};
 use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
@@ -48,7 +49,11 @@ impl FragmentFinder {
             return if required {
                 Err(CsvError::FragmentNotFound)
             } else {
-                Ok(vec![ResultSet::default()])
+                Ok(vec![ResultSet::from_parts(
+                    Default::default(),
+                    Vec::new(),
+                    limits,
+                )])
             };
         };
         let table = reader.result_set()?;
@@ -82,7 +87,11 @@ impl FragmentFinder {
             return Err(CsvError::FragmentNotFound);
         }
         if selections.is_empty() {
-            return Ok(vec![ResultSet::default()]);
+            return Ok(vec![ResultSet::from_parts(
+                Default::default(),
+                Vec::new(),
+                limits,
+            )]);
         }
 
         if kind.eq_ignore_ascii_case("row") {
@@ -97,7 +106,7 @@ impl FragmentFinder {
                     _ => combined.push(range),
                 }
             }
-            let header = table.header().to_vec();
+            let header = table.shared_header();
             let rows = table
                 .into_records()
                 .into_iter()
@@ -108,8 +117,9 @@ impl FragmentFinder {
                         .is_some_and(|range| range.contains(&row.offset()))
                 })
                 .collect();
-            return Ok(vec![ResultSet::new(header, rows)]);
+            return Ok(vec![ResultSet::from_parts(header, rows, limits)]);
         }
+        let mut budget = MaterializedBudget::new(limits);
         if kind.eq_ignore_ascii_case("col") {
             let mut remaining: BTreeSet<_> = (0..width).collect();
             let mut columns = Vec::new();
@@ -117,45 +127,26 @@ impl FragmentFinder {
                 if let Some(range) = range {
                     while let Some(&index) = remaining.range(range.clone()).next() {
                         remaining.remove(&index);
-                        columns.push(ColumnRef::Index(index as isize));
+                        columns.push(index);
                     }
                 }
                 if remaining.is_empty() {
                     break;
                 }
             }
-            return Ok(vec![table.select(&columns)?]);
+            return Ok(vec![table.project(table.records(), &columns, &mut budget)?]);
         }
 
         let mut results = Vec::new();
-        let mut bytes = 0usize;
         let mut count = 0usize;
         for (rows, cols) in selections {
             let Some(cols) = cols else { continue };
-            let columns: Vec<_> = (*cols.start()..=(*cols.end()).min(width.saturating_sub(1)))
-                .map(|column| ColumnRef::Index(column as isize))
-                .collect();
+            let columns: Vec<_> = (*cols.start()..=(*cols.end()).min(width - 1)).collect();
             let end = (*rows.end()).min(table.len().saturating_sub(1));
             let part = table.records().get(*rows.start()..=end).unwrap_or_default();
             count = count.saturating_add(part.len().max(1));
             check(LimitKind::Records, limits.max_records, count)?;
-            // Repeated cell ranges can copy headers and rows into separate tables.
-            for name in table.header() {
-                bytes = bytes
-                    .saturating_add(name.len())
-                    .saturating_add(std::mem::size_of::<String>());
-                check(LimitKind::InputBytes, limits.max_input_bytes, bytes)?;
-            }
-            for row in part {
-                let row_bytes = row.as_slice().iter().flatten().map(String::len).sum::<usize>();
-                bytes = bytes.saturating_add(row_bytes).saturating_add(
-                    row.as_slice()
-                        .len()
-                        .saturating_mul(std::mem::size_of::<Option<String>>()),
-                );
-                check(LimitKind::InputBytes, limits.max_input_bytes, bytes)?;
-            }
-            results.push(ResultSet::new(table.header().to_vec(), part.to_vec()).select(&columns)?);
+            results.push(table.project(part, &columns, &mut budget)?);
             if first_only {
                 break;
             }

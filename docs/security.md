@@ -14,15 +14,18 @@ This package is marked `security_sensitive = true`. See [the threat model](../de
 ### Spreadsheet formula-injection defense
 
 - `EscapeFormula::new()` prefixes cells starting with `=`, `-`, `+`, `@`, `\t`, `\r`, or the escape character itself (`'`) with `'`, matching `league/csv` 9.31.1 and supporting lossless round-tripping via `unescape_record`.
-- `EscapeFormula::strict()` additionally inspects past leading UTF-8 BOMs (`\u{FEFF}`) and ASCII whitespace (` `, `\t`, `\r`, `\n`, `\x0B`, `\x0C`) so payloads such as `"\u{FEFF}=1+1"`, `" =SUM(A1)"`, or `"\n+1+1"` are also escaped.
-- `CsvDownload` and `CsvStreamBuilder` enable `EscapeFormula::strict()` by default (`CSV_ESCAPE_FORMULAS=true`), apply it as the final formatter stage, and require RFC 4180 quoting (`escape = None`, rejecting `Quoting::None` and `Quoting::EscapeOnly`) while formula escaping is enabled so backslash-escaped quotes cannot break cell boundaries in Excel.
+- `EscapeFormula::strict()` recognizes the full-width triggers `＝`, `＋`, `－`, and `＠`. It also checks for formula triggers after leading BOM characters (U+FEFF) and ASCII whitespace. [OWASP CSV Injection](https://community.owasp.org/attacks/CSV_Injection)
+- `CsvDownload` and `CsvStreamBuilder` apply strict escaping after all application formatters. A single-field first record starting with case-insensitive `sep=` is prefixed with an apostrophe even when preceded by a BOM, whitespace, or a quote. This prevents a spreadsheet from treating the record as a delimiter directive.
+- Protected HTTP exports require `escape(None)` for RFC 4180 double-quote escaping, double-quote enclosure, a comma, semicolon, or tab delimiter, and `Quoting::Minimal`, `Quoting::All`, or `Quoting::NonNumeric`. Use LF or CRLF endings, a UTF-8 BOM or no BOM, and strict formula escaping with the default apostrophe prefix. Other combinations produce `CsvError::InvalidArgument`.
+- For core `Writer`, explicitly set `.escape(None)?` and match the HTTP dialect above. Use `.formula_escaper(EscapeFormula::strict())` to apply the guard after application formatters and cover the first record.
 
-### Bounded resource limits on untrusted uploads
+### Resource limits
 
-- `Limits::default()` bounds `Reader` and `Statement` operations (`1 MiB` field, `4 MiB` record, `4096` columns, `1,000,000` records, `64 MiB` input, `100,000` sorted records, `256 KiB` regex).
-- `Limits::strict()` (used by default in `CsvUpload` and `CsvConfig`) tightens those caps for HTTP uploads (`64 KiB` field, `256 KiB` record, `256` columns, `50,000` records, `10 MiB` input, `50,000` sorted records, `64 KiB` regex).
-- All limits are checked incrementally before allocations grow and fail closed with `CsvError::LimitExceeded { kind, limit }`.
-- `Reader::from_reader` and `CsvUpload::open` (UTF-8 path) stream from disk without loading the whole file into memory. `CsvStreamBuilder` flushes chunked exports in bounded `1 KiB..=64 KiB` buffers.
+- `Limits::default()` caps fields at 1 MiB, records at 4 MiB, columns at 4096, records at 1,000,000, sorting at 100,000 rows, and regular expressions at 256 KiB. `Limits::strict()` uses 64 KiB, 256 KiB, 256 columns, 50,000 records, 50,000 sorted rows, and 64 KiB respectively.
+- Raw input, materialized data, and buffered output have independent caps. Each defaults to 64 MiB with `Limits::default()` and 10 MiB with `Limits::strict()`. Materialized-data accounting includes record storage, all field slots (including empty and missing fields), string bytes, and allocated keys. A single budget covers all fragments returned by one matching call.
+- HTML, JSON, and XML converters inherit `max_output_bytes` from the reader and accept a per-converter override. Escapes, repeated header keys, and document structure all count toward that cap. Charset conversion checks the same kind of cap as it decodes and encodes fixed-size chunks. `CsvUpload` passes its input and output limits to the transcoder.
+- Both HTTP export builders check field count, field bytes, and record bytes while collecting inputs and encoding output. Encoded record size includes quoting, separators, and line endings. A rejected record emits no bytes. Buffered downloads also cap stored rows and total output. Streamed exports send completed records in chunks of 1 KiB to 64 KiB, apart from the final chunk, which may be smaller.
+- Exceeding these caps returns `CsvError::LimitExceeded { kind, limit }`. Choose `LimitKind::OutputBytes` or `LimitKind::MaterializedBytes` when handling conversion and table allocation errors.
 
 ### Upload file handling
 
@@ -37,12 +40,11 @@ This package is marked `security_sensitive = true`. See [the threat model](../de
 - `HtmlConverter` and `XmlConverter` escape text nodes and attribute values and validate HTML/XML element and attribute names.
 - `Comparison::Regexp` and `Comparison::NotRegexp` use Rust's linear-time `regex` engine with compiled-size bounds (`Limits::max_regex_size_bytes`) rather than a backtracking engine.
 - `CsvError` reports structural failure details (limit kind, offset, validator name) without dumping untrusted CSV cell payloads into error strings.
-- Both crates forbid `unsafe` code (`#![forbid(unsafe_code)]`) and deny `unwrap`/`expect` in library code. Four libFuzzer targets under `fuzz/` cover CSV parsing, BOM/charset decoding, RFC 7111 fragments and HTTP headers, and formula escaping.
+- Both crates forbid `unsafe` code (`#![forbid(unsafe_code)]`) and deny `unwrap`/`expect` in library code. Five libFuzzer targets under `fuzz/` cover CSV parsing, BOM and charset decoding, RFC 7111 fragments and HTTP headers, formula escaping, and typed deserialization.
 
 ## What your application must still do
 
 - **Validate multipart requests at the HTTP layer:** set framework upload size limits (for example `max_kilobytes(...)`) and authenticate/authorize import and export endpoints.
-- **Keep formula escaping enabled for spreadsheet exports:** if you write exports directly with `laravel-rust-csv-core::Writer`, attach `EscapeFormula::strict()` as the last formatter.
 - **Do not pass untrusted strings to `Statement` regex or `Reader::from_path`:** `Reader::from_path` is intended for trusted server-side paths; use `CsvUpload` for HTTP uploads.
 - **Avoid logging raw CSV records:** log only row counts, offsets, and error categories when diagnosing import failures.
 - **Do not expose `Limits::unlimited()` to remote users:** reserve `Limits::unlimited()` for trusted local batch jobs.

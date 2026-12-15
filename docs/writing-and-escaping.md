@@ -17,7 +17,7 @@ fn write_report() -> Result<String> {
         .quoting(Quoting::Minimal)?
         .output_bom(Some(Bom::Utf8))?
         .column_consistency(ColumnConsistency::auto())
-        .add_formatter(move |row| guard.escape_record(row));
+        .formula_escaper(guard);
 
     writer.insert_one([Some("name".to_owned()), Some("note".to_owned())])?;
     writer.insert_one([Some("Alice".to_owned()), Some("=SUM(A1:A2)".to_owned())])?;
@@ -52,7 +52,7 @@ Spreadsheet tools (Excel, LibreOffice Calc, Google Sheets) can execute cell valu
   - Custom prefixes and extra single-byte triggers are supported via `with_escape` and `with_special_chars`.
 - **`EscapeFormula::strict()`** extends the default check for untrusted web exports:
   - Also escapes cells where a formula trigger appears after leading ASCII whitespace (` `, `\t`, `\r`, `\n`, `\x0B`, `\x0C`), such as `" =SUM(A1)"` or `"\n+1+1"`.
-  - Always attach `EscapeFormula` as the **last** formatter in `Writer::add_formatter` so an earlier trimming formatter cannot strip spaces and expose a formula trigger.
+  - `Writer::formula_escaper` applies strict escaping after application formatters and neutralizes first-record `sep=` directives. Use the [protected dialect](security.md#spreadsheet-formula-injection-defense).
 
 ## In-memory `Buffer`
 
@@ -60,7 +60,7 @@ Spreadsheet tools (Excel, LibreOffice Calc, Google Sheets) can execute cell valu
 
 ## Converters and download headers
 
-- **`JsonConverter`:** encodes a `Reader` into `JsonFormat::Standard` (JSON array), `NdJson`, `NdJsonHeader`, or `NdJsonHeaderLess`, with optional `with_pretty_print(indent)` and row formatters.
+- **`JsonConverter`:** encodes a `Reader` into `JsonFormat::Standard` (JSON array), `NdJson`, `NdJsonHeader`, or `NdJsonHeaderLess`, with optional `with_pretty_print(indent)` and row formatters. Use `save(&reader, path)` to write the bounded result to a file.
 - **`HtmlConverter`:** builds an HTML `<table>` with configurable `table` class/id, `thead`/`tfoot`, `tr` offset attribute, and `td` column attribute. Escapes HTML special characters and rejects invalid attribute names or whitespace in `id` (`CsvError::Markup`).
 - **`XmlConverter`:** builds an XML tree with configurable root, record, and field elements plus offset/column attributes. Escapes XML entities, validates XML names, and exposes `XmlConverter::supports_header`.
 - **`HttpHeaders::for_file_download(filename, content_type)`:** rejects CR/LF in `content_type` and `/`, `\`, or control bytes in `filename`, and returns RFC 6266 `Content-Disposition` (with ASCII fallback and `filename*=UTF-8''...` when non-ASCII or `%`), `Content-Type`, `Content-Transfer-Encoding: binary`, and `Content-Description: File Transfer`.

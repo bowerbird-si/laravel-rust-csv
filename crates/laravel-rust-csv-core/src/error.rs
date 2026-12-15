@@ -14,6 +14,10 @@ pub enum LimitKind {
     Records,
     /// Input bytes, including BOM and line endings.
     InputBytes,
+    /// Bytes produced by a buffered conversion.
+    OutputBytes,
+    /// Bytes in materialized records and their keys.
+    MaterializedBytes,
     /// Records buffered for sorting.
     SortRecords,
     /// Regular expression input or compiled representation.

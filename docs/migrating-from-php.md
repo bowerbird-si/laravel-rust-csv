@@ -68,7 +68,7 @@ fn filter_and_export(csv: &str) -> Result<String> {
 | `setHeaderOffset(0)` / `getHeader()` | `.header_offset(Some(0))?` / `reader.header()?` |
 | `skipEmptyRecords()` / `includeEmptyRecords()` | `.skip_empty_records()` / `.include_empty_records()` |
 | `Statement::andWhere / orWhere / whereNot / xorWhere` | `Statement::and_where / or_where / where_not / xor_where` |
-| `Statement::orderByAsc / orderByDesc / offset / limit / select` | `Statement::order_by_asc / order_by_desc / offset / limit / select` |
+| `Statement::orderBy(callable) / orderByAsc / orderByDesc / offset / limit / select` | `Statement::order_by_comparator / order_by_asc / order_by_desc / offset / limit / select` |
 | `Writer::fromString()` / `insertOne` / `insertAll` | `Writer::new(Vec::new())` / `insert_one` / `insert_all` |
 | `Writer::setQuoting(Quoting::Minimal\|All\|None\|NonNumeric\|EscapeOnly)` | `Writer::quoting(Quoting::Minimal\|All\|None\|NonNumeric\|EscapeOnly)` |
 | `ColumnConsistency` | `ColumnConsistency::auto()` / `ColumnConsistency::fixed(n)` |
@@ -86,15 +86,18 @@ fn filter_and_export(csv: &str) -> Result<String> {
 
 Every `diverged` row in [`parity.toml`](../parity.toml) is listed below along with what to do in Rust:
 
-1. **Bounded resource limits by default (`reader.limits`):** `Reader` applies bounded defaults (`Limits::default()`), and `CsvUpload` applies tighter upload bounds (`Limits::strict()`). PHP `league/csv` reads unbounded lines and files by default. For trusted local batch jobs, opt in explicitly with `.limits(Limits::unlimited())`.
-2. **Strict formula escaping and safe Laravel download defaults (`escape_formula.strict`):** `EscapeFormula::new()` matches PHP `league/csv` 9.31.1 byte-for-byte. `EscapeFormula::strict()` additionally escapes cells where a formula trigger appears after leading ASCII whitespace (` `, `\t`, `\r`, `\n`, `\x0B`, `\x0C`), and `CsvDownload` / `CsvStreamBuilder` enable strict escaping by default (`CSV_ESCAPE_FORMULAS=true`). Pass `.escape_formulas(false)` or `.formula_escaper(EscapeFormula::new())` if you need raw or PHP-exact output.
+1. **Bounded resource limits (`reader.limits`)**. `Reader` uses `Limits::default()`, and `CsvUpload` uses `Limits::strict()`. Configure separate caps for input bytes, materialized rows and keys, and buffered conversion output. Trusted local jobs can opt in to `.limits(Limits::unlimited())`.
+2. **Strict formula escaping (`escape_formula.strict`)**. `EscapeFormula::new()` follows the PHP defaults. Strict mode adds full-width triggers and checks after leading BOMs and ASCII whitespace. Laravel CSV downloads and streams apply strict escaping after other formatters, block first-record `sep=` directives, and enforce the [protected HTTP dialect](security.md#spreadsheet-formula-injection-defense). For PHP-exact escaping on a non-spreadsheet export, disable the default with `.escape_formulas(false)` and add a formatter using `EscapeFormula::new()`.
 3. **Composable Rust adapters instead of PHP stream filters (`stream.php_filters`):** PHP's `StreamFilter`, `CallbackStreamFilter`, `EncloseField`, and `RFC4180Field` (`php_user_filter`) do not exist in Rust. Use `Quoting`, `CharsetConverter`, `SwapDelimiter`, and `std::io::Read`/`Write` wrappers instead.
 4. **Typed `serde` deserialization instead of PHP reflection (`serializer.denormalizer`):** Rather than PHP's `Serializer\Denormalizer`, `#[MapCell]`, `#[MapRecord]`, `TypeFormatter`, and `EnumFormatter`, derive `serde::Deserialize` on your row struct and call `reader.deserialize_records::<T>()`.
 5. **Static types instead of runtime heuristic schema inference (`schema.inference`):** PHP's `Schema\Inspector` and `Schema\*Field` infer dynamic PHP types by sampling rows. In Rust, define a typed struct with `serde::Deserialize` or parse specific columns explicitly.
 6. **Native iterators instead of PHP database result handles (`rdbms.result`):** `RdbmsResult` wraps PHP PDO, mysqli, PgSql, and SQLite3 handles. In Laravel for Rust, iterate query results directly and pass rows into `Writer`, `CsvDownload`, or `CsvStreamBuilder`.
 
+7. **Regular expression syntax (`statement.regexp_engine`)**. `Regexp` and `NotRegexp` use Rust's size-bounded `regex` engine. Rewrite PCRE patterns that use look-around or backreferences. These constructs return `CsvError::Query`. [Rust regex syntax](https://docs.rs/regex/latest/regex/#syntax)
+8. **JSON and XML downloads (`converter.http_download`)**. Encode with `JsonConverter::encode` or `XmlConverter::import`, then return the converted body and headers from `HttpHeaders::for_file_download` through a Laravel HTTP response. PHP's download methods write to `php://output`.
+
 ## Migration traps
 
 - **Escape character default:** Like `league/csv` 9.31.1, `CsvControl::default()` sets `escape` to `Some(b'\\')` for PHP `fgetcsv` parity, while `CsvConfig`, `CsvDownload`, `CsvStreamBuilder`, and `CsvUpload` default to RFC 4180 (`escape: None`). When parsing RFC 4180 files with `Reader::from_str`, call `.escape(None)`.
-- **Formatter ordering with `EscapeFormula`:** If you register both a trimming formatter and `EscapeFormula` on core `Writer`, add `EscapeFormula` last. `CsvDownload` and `CsvStreamBuilder` enforce this ordering automatically.
-- **Single-pass `BufRead` sources:** `Reader::from_reader` consumes the underlying stream in one pass; `Statement` sorting or multiple iterations require a replayable source (`Reader::from_str`, `Reader::from_bytes`, `Reader::from_path`) or collecting records into `Buffer`.
+- **Formatter ordering with `EscapeFormula`:** Use `Writer::formula_escaper` to apply formula escaping after all application formatters. `CsvDownload` and `CsvStreamBuilder` enforce this ordering automatically.
+- **Single-pass `BufRead` sources:** `Reader::from_reader` consumes the underlying stream in one pass. `Statement` can sort rows buffered during that pass, subject to the sort and materialization limits. For a second scan or delimiter statistics, use a replayable source such as `Reader::from_str`, `Reader::from_bytes`, or `Reader::from_path`.

@@ -35,6 +35,8 @@ All settings have safe defaults and can be overridden through environment variab
 | `CSV_ESCAPE_FORMULAS` | `escape_formulas` | `true` | Applies `EscapeFormula::strict()` after caller formatters on downloads and streams |
 | `CSV_OUTPUT_BOM` | `output_bom` | unset (`None`) | Unicode BOM encoding name (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `UTF-32LE`, `UTF-32BE`) |
 | `CSV_MAX_UPLOAD_BYTES` | `upload_limits.max_input_bytes` | `10485760` (10 MiB) | Positive integer; checked before opening and enforced during streaming |
+| `CSV_MAX_OUTPUT_BYTES` | `upload_limits.max_output_bytes` | `10485760` (10 MiB) | Caps transcoding and buffered downloads |
+| `CSV_MAX_MATERIALIZED_BYTES` | `upload_limits.max_materialized_bytes` | `10485760` (10 MiB) | Caps materialized tables and buffered download rows |
 | `CSV_MAX_RECORDS` | `upload_limits.max_records` | `50000` | Positive integer |
 | `CSV_MAX_RECORD_BYTES` | `upload_limits.max_record_bytes` | `262144` (256 KiB) | Positive integer |
 | `CSV_MAX_FIELD_BYTES` | `upload_limits.max_field_bytes` | `65536` (64 KiB) | Positive integer |

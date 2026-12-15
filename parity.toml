@@ -149,8 +149,10 @@ id = "reader.limits"
 upstream = "Stream::setMaxLineLen() and bounded input/field/record/row limits"
 status = "diverged"
 core = true
-reason = "Rust enforces bounded default Limits (max field, record, column count, record count, input size, and sort buffer) on untrusted inputs instead of PHP's unbounded defaults; trusted batch jobs can opt in to Limits::unlimited()."
+reason = "Rust bounds raw input, field and record sizes, record and column counts, sorting, materialized records and keys, and buffered converter output. Trusted batch jobs can opt in to Limits::unlimited()."
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::dense_empty_fields_charge_every_materialized_slot",
+  "crates/laravel-rust-csv-core/tests/security.rs::late_header_bounds_buffered_prefix",
   "crates/laravel-rust-csv-core/tests/security.rs::parser_enforces_all_limits",
 ]
 
@@ -164,6 +166,7 @@ upstream = "Writer::insertOne/insertAll/setEndOfLine/setFlushThreshold()"
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::writer_flushes_on_threshold_and_after_insert_all",
   "crates/laravel-rust-csv-core/tests/conformance.rs::writer_insert_and_quoting_matches_php_fixtures",
   "conformance/fixtures/writer.json#writer-minimal-default",
   "conformance/fixtures/writer.json#writer-custom-delimiter-enclosure-crlf",
@@ -234,8 +237,11 @@ id = "escape_formula.strict"
 upstream = "Spreadsheet formula-injection hardening for leading whitespace/newline variants and web exports"
 status = "diverged"
 core = true
-reason = "EscapeFormula::new() matches league/csv 9.31.1 exactly, while EscapeFormula::strict() additionally neutralizes leading ASCII whitespace before formula triggers and the Laravel adapter enables formula escaping by default on CSV downloads and streams."
+reason = "Strict escaping checks for ASCII and full-width formula triggers past leading BOMs and ASCII whitespace, and neutralizes first-record sep= directives. Protected Laravel downloads and streams apply it last and enforce the spreadsheet-safe HTTP dialect."
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::strict_formula_escapes_full_width_and_accepts_unicode_triggers",
+  "crates/laravel-rust-csv/tests/adapter.rs::protected_exports_neutralize_only_first_single_field_separator_directive",
+  "crates/laravel-rust-csv/tests/adapter.rs::protected_export_dialect_rejects_unverified_controls",
   "crates/laravel-rust-csv-core/tests/security.rs::strict_formula_guards_spreadsheet_whitespace",
 ]
 
@@ -268,6 +274,7 @@ upstream = "AbstractCsv::getInputBOM/skipInputBOM/includeInputBOM/setOutputBOM/g
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::reader_prepends_non_utf8_boms_in_bytes_and_chunks",
   "crates/laravel-rust-csv-core/tests/conformance.rs::reader_bom_matches_php_fixtures",
   "conformance/fixtures/bom_charset.json#reader-utf8-bom-skipped-before-quoted-header",
   "conformance/fixtures/bom_charset.json#reader-utf8-bom-included-explicitly",
@@ -292,6 +299,7 @@ upstream = "CharsetConverter input/output encoding conversion and BOM-skipping t
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::transcoding_stops_at_output_limit_for_latin1_and_unicode_boms",
   "crates/laravel-rust-csv-core/tests/conformance.rs::charset_converter_matches_php_fixtures",
   "conformance/fixtures/bom_charset.json#charset-iso8859-1-to-utf8-stream",
   "conformance/fixtures/bom_charset.json#charset-utf16le-bom-skip-to-utf8-stream",
@@ -370,11 +378,22 @@ tests = [
 ]
 
 [[ability]]
+id = "statement.regexp_engine"
+upstream = "Query regular expressions with PCRE"
+status = "diverged"
+core = false
+reason = "REGEXP and NOT_REGEXP use Rust regex with bounded pattern size. PCRE features such as look-around and backreferences return a query error."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::regular_expressions_enforce_source_and_compiled_size_limits",
+]
+
+[[ability]]
 id = "statement.order_by"
-upstream = "Statement::orderBy/orderByAsc/orderByDesc() single and multi-column sorting"
+upstream = "Statement::orderBy/orderByAsc/orderByDesc() column sorting and callable comparators"
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::statement_orders_with_custom_comparator_and_column_tiebreaker",
   "crates/laravel-rust-csv-core/tests/conformance.rs::statement_queries_and_comparisons_matches_php_fixtures",
   "conformance/fixtures/statement.json#statement-order-by-multi-column",
   "conformance/fixtures/statement.json#statement-combined-pipeline",
@@ -418,6 +437,7 @@ upstream = "FragmentFinder::findAll/findFirst/findFirstOrFail() and Reader::matc
 status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::reader_matching_shares_budget_across_jagged_projections",
   "crates/laravel-rust-csv-core/tests/conformance.rs::fragment_finder_matches_php_fixtures",
   "conformance/fixtures/converters_and_fragments.json#fragment-row-range-and-list",
   "conformance/fixtures/converters_and_fragments.json#fragment-row-open-end",
@@ -438,10 +458,12 @@ tests = [
 
 [[ability]]
 id = "converter.json"
-upstream = "JsonConverter::encode/format(Standard|NdJson|NdJsonHeader|NdJsonHeaderLess)/withPrettyPrint/formatter()"
+upstream = "JsonConverter::encode/save/format(Standard|NdJson|NdJsonHeader|NdJsonHeaderLess)/withPrettyPrint/formatter()"
 status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::json_save_counts_bytes_and_checks_budget_before_opening_file",
+  "crates/laravel-rust-csv-core/tests/security.rs::buffered_converters_limit_repeated_header_keys",
   "crates/laravel-rust-csv-core/tests/conformance.rs::converters_matches_php_fixtures",
   "conformance/fixtures/converters_and_fragments.json#json-convert-standard",
   "conformance/fixtures/converters_and_fragments.json#json-convert-ndjson",
@@ -461,11 +483,23 @@ tests = [
 ]
 
 [[ability]]
+id = "converter.http_download"
+upstream = "JsonConverter::download() and XMLConverter::download()"
+status = "diverged"
+core = false
+reason = "Return bounded JSON or XML bodies through Laravel HTTP responses with HttpHeaders::for_file_download. PHP writes directly to the SAPI output stream."
+tests = [
+  "crates/laravel-rust-csv-core/tests/conformance.rs::converters_matches_php_fixtures",
+  "crates/laravel-rust-csv-core/tests/conformance.rs::http_headers_matches_php_fixtures",
+]
+
+[[ability]]
 id = "buffer.table"
 upstream = "Buffer::from/insert/update/delete/truncate/addValidator/addFormatter()"
 status = "covered"
 core = false
 tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::buffer_truncate_empties_all_rows",
   "crates/laravel-rust-csv-core/tests/conformance.rs::buffer_matches_php_fixtures",
   "conformance/fixtures/converters_and_fragments.json#buffer-insert-update-delete",
 ]
@@ -476,6 +510,7 @@ upstream = "Laravel download and streaming CSV HTTP responses (CsvDownload, CsvS
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv/tests/adapter.rs::http_exports_reject_oversized_raw_and_encoded_records",
   "crates/laravel-rust-csv/tests/adapter.rs::download_sets_rfc6266_headers_and_escapes_formulas",
   "crates/laravel-rust-csv/tests/adapter.rs::formula_escaping_runs_last_and_can_be_disabled",
   "crates/laravel-rust-csv/tests/adapter.rs::invalid_headers_and_failed_buffered_exports_are_rejected",
@@ -489,6 +524,7 @@ upstream = "Laravel request UploadedFile CSV reader with bounded security limits
 status = "covered"
 core = true
 tests = [
+  "crates/laravel-rust-csv/tests/adapter.rs::upload_uses_transcoded_output_limit",
   "crates/laravel-rust-csv/tests/adapter.rs::provider_reads_environment_and_resolves_singleton",
   "crates/laravel-rust-csv/tests/adapter.rs::provider_rejects_invalid_settings_on_boot",
   "crates/laravel-rust-csv/tests/adapter.rs::multipart_route_reads_header_and_rows",

@@ -6,7 +6,10 @@ use laravel::http::{
 };
 
 use crate::config::Dialect;
-use crate::{Bom, CsvConfig, CsvControl, CsvError, EscapeFormula, HttpHeaders, Quoting, Result, Writer};
+use crate::{
+    Bom, CsvConfig, CsvControl, CsvError, EscapeFormula, HttpHeaders, LimitKind, Limits, Quoting, Result,
+    Writer,
+};
 
 const CONTENT_TYPE: &str = "text/csv; charset=utf-8";
 const DEFAULT_CHUNK_BYTES: usize = 16 * 1024;
@@ -23,6 +26,7 @@ struct Export {
     end_of_line: String,
     bom: Option<Bom>,
     escape_formulas: bool,
+    limits: Limits,
     formula_escaper: EscapeFormula,
     formatters: Vec<Formatter>,
     validators: Vec<(String, Validator)>,
@@ -39,6 +43,7 @@ impl Export {
             end_of_line: "\n".to_owned(),
             bom: None,
             escape_formulas: true,
+            limits: Limits::default(),
             formula_escaper: EscapeFormula::strict(),
             formatters: Vec::new(),
             validators: Vec::new(),
@@ -47,18 +52,28 @@ impl Export {
 
     fn writer<W: Write>(self, output: W) -> Result<(Writer<W>, HeaderMap)> {
         if self.escape_formulas {
-            if self.dialect.escape.is_some() {
+            self.dialect.protected(self.bom)?;
+            if !matches!(
+                self.quoting,
+                Quoting::Minimal | Quoting::All | Quoting::NonNumeric
+            ) {
                 return Err(CsvError::InvalidArgument(
-                    "Formula-escaped CSV exports require RFC 4180 escaping (escape = None)",
+                    "Formula-escaped CSV exports require minimal, all, or nonnumeric quoting",
                 ));
             }
-            if matches!(self.quoting, Quoting::None | Quoting::EscapeOnly) {
+            if !matches!(self.end_of_line.as_str(), "\n" | "\r\n") {
                 return Err(CsvError::InvalidArgument(
-                    "Formula-escaped CSV exports cannot use Quoting::None or Quoting::EscapeOnly",
+                    "Formula-escaped CSV exports require LF or CRLF line endings",
+                ));
+            }
+            if !self.formula_escaper.is_strict() || self.formula_escaper.escape_char() != '\'' {
+                return Err(CsvError::InvalidArgument(
+                    "Formula-escaped CSV exports require strict escaping with an apostrophe prefix",
                 ));
             }
         }
         let mut writer = Writer::new(output)
+            .limits(self.limits)
             .control(self.dialect.control()?)?
             .quoting(self.quoting)?
             .end_of_line(self.end_of_line)
@@ -67,8 +82,7 @@ impl Export {
             writer = writer.add_formatter(format);
         }
         if self.escape_formulas {
-            let escaper = self.formula_escaper;
-            writer = writer.add_formatter(move |row| escaper.escape_record(row));
+            writer = writer.formula_escaper(self.formula_escaper);
         }
         for (name, validate) in self.validators {
             writer = writer.add_validator(name, validate);
@@ -94,11 +108,49 @@ fn download_headers(filename: &str, content_type: &str) -> Result<HeaderMap> {
     Ok(headers)
 }
 
-fn row(fields: impl IntoIterator<Item = impl AsRef<str>>) -> Row {
-    fields
-        .into_iter()
-        .map(|field| Some(field.as_ref().to_owned()))
-        .collect()
+fn check(kind: LimitKind, limit: usize, actual: usize) -> Result<()> {
+    if actual > limit {
+        return Err(CsvError::LimitExceeded { kind, limit });
+    }
+    Ok(())
+}
+
+fn row(
+    fields: impl IntoIterator<Item = impl AsRef<str>>,
+    limits: Limits,
+    materialized: Option<&mut usize>,
+) -> Result<Row> {
+    let mut row = Vec::new();
+    let mut record_bytes = 0usize;
+    let mut used = materialized.as_ref().map_or(0, |bytes| **bytes);
+    if materialized.is_some() {
+        used = used.saturating_add(size_of::<Row>());
+        check(LimitKind::MaterializedBytes, limits.max_materialized_bytes, used)?;
+    }
+    for field in fields {
+        let field = field.as_ref();
+        check(
+            LimitKind::FieldsPerRecord,
+            limits.max_fields_per_record,
+            row.len() + 1,
+        )?;
+        check(LimitKind::FieldBytes, limits.max_field_bytes, field.len())?;
+        record_bytes = record_bytes
+            .saturating_add(usize::from(!row.is_empty()))
+            .saturating_add(field.len());
+        check(LimitKind::RecordBytes, limits.max_record_bytes, record_bytes)?;
+        if materialized.is_some() {
+            used = used
+                .saturating_add(size_of::<Option<String>>())
+                .saturating_add(field.len());
+            check(LimitKind::MaterializedBytes, limits.max_materialized_bytes, used)?;
+        }
+        row.push(Some(field.to_owned()));
+    }
+    if let Some(materialized) = materialized {
+        *materialized = used;
+    }
+    Ok(row)
 }
 
 fn failed_response() -> Response {
@@ -113,6 +165,15 @@ macro_rules! export_options {
             self.export.dialect = config.into();
             self.export.bom = config.output_bom;
             self.export.escape_formulas = config.escape_formulas;
+            self.export.limits = config.upload_limits;
+            self
+        }
+
+        /// Sets resource limits for PHP's `AbstractCsv::download` equivalent.
+        ///
+        /// Configure limits before supplying records to a buffered download.
+        pub fn limits(mut self, limits: Limits) -> Self {
+            self.export.limits = limits;
             self
         }
 
@@ -223,6 +284,8 @@ macro_rules! export_options {
 pub struct CsvDownload {
     export: Export,
     rows: Vec<Row>,
+    materialized: usize,
+    error: Option<CsvError>,
 }
 
 impl CsvDownload {
@@ -235,6 +298,8 @@ impl CsvDownload {
         Ok(Self {
             export: Export::new(filename.into())?,
             rows: Vec::new(),
+            materialized: 0,
+            error: None,
         })
     }
 
@@ -247,7 +312,12 @@ impl CsvDownload {
 
     /// Appends a data row like PHP's `Writer::insertOne`.
     pub fn record(mut self, fields: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
-        self.rows.push(row(fields));
+        if self.error.is_none() {
+            match row(fields, self.export.limits, Some(&mut self.materialized)) {
+                Ok(row) => self.rows.push(row),
+                Err(error) => self.error = Some(error),
+            }
+        }
         self
     }
 
@@ -256,7 +326,14 @@ impl CsvDownload {
         mut self,
         records: impl IntoIterator<Item = impl IntoIterator<Item = impl AsRef<str>>>,
     ) -> Self {
-        self.rows.extend(records.into_iter().map(row));
+        if self.error.is_none() {
+            for fields in records {
+                self = self.record(fields);
+                if self.error.is_some() {
+                    break;
+                }
+            }
+        }
         self
     }
 
@@ -266,6 +343,14 @@ impl CsvDownload {
     ///
     /// Returns CSV control, quoting, or record validation errors.
     pub fn build(self) -> Result<Response> {
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        check(
+            LimitKind::MaterializedBytes,
+            self.export.limits.max_materialized_bytes,
+            self.materialized,
+        )?;
         let (mut writer, headers) = self.export.writer(Vec::new())?;
         writer.insert_all(self.rows)?;
         Ok((headers, writer.into_inner()?).into_response())
@@ -324,11 +409,13 @@ impl CsvStreamBuilder {
     /// Returning successfully flushes the last chunk automatically. Propagate writer
     /// errors with `?` so Laravel can signal an incomplete response to the client.
     /// The output BOM is emitted with the first accepted record.
-    pub fn stream<F, Fut>(self, produce: F) -> CsvStream
+    pub fn stream<F, Fut>(mut self, produce: F) -> CsvStream
     where
         F: FnOnce(CsvStreamWriter) -> Fut + Send + 'static,
         Fut: Future<Output = Result<()>> + Send + 'static,
     {
+        let limits = self.export.limits;
+        self.export.limits = limits.with_max_output_bytes(usize::MAX);
         let buffer = StreamBuffer::default();
         let response = self.export.writer(buffer.clone()).map(|(writer, headers)| {
             let chunk_bytes = self.chunk_bytes;
@@ -338,6 +425,7 @@ impl CsvStreamBuilder {
                     buffer: buffer.clone(),
                     sender: sender.clone(),
                     chunk_bytes,
+                    limits,
                 };
                 let result = produce(output).await;
                 // The core writer stages bytes only after a record is validated and encoded.
@@ -379,6 +467,7 @@ pub struct CsvStreamWriter {
     buffer: StreamBuffer,
     sender: Sender,
     chunk_bytes: usize,
+    limits: Limits,
 }
 
 impl CsvStreamWriter {
@@ -395,7 +484,7 @@ impl CsvStreamWriter {
         if self.buffer.lock().rejected {
             return Err(CsvError::InvalidArgument("CSV stream writer has failed"));
         }
-        if let Err(error) = self.writer.insert_one(row(record)) {
+        if let Err(error) = row(record, self.limits, None).and_then(|row| self.writer.insert_one(row)) {
             self.buffer.lock().rejected = true;
             return Err(error);
         }

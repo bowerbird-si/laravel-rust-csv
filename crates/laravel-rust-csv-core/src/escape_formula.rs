@@ -26,10 +26,10 @@ impl EscapeFormula {
 
     /// Extends PHP's `EscapeFormula` to guard leading spreadsheet whitespace.
     pub fn strict() -> Self {
-        Self {
-            strict: true,
-            ..Self::new()
-        }
+        let mut escaper = Self::new();
+        escaper.strict = true;
+        escaper.special.extend(['＝', '＋', '－', '＠']);
+        escaper
     }
 
     /// Sets the prefix passed to the PHP `EscapeFormula` constructor.
@@ -43,25 +43,36 @@ impl EscapeFormula {
         Ok(self)
     }
 
-    /// Adds the single-byte triggers accepted by PHP's `EscapeFormula` constructor.
+    /// Adds PHP's single-byte formula triggers, or single Unicode scalars in strict mode.
     pub fn with_special_chars(mut self, chars: impl IntoIterator<Item = impl AsRef<str>>) -> Result<Self> {
         for value in chars {
-            let [byte] = value.as_ref().as_bytes() else {
-                return Err(CsvError::InvalidArgument(
-                    "Formula triggers must be single-byte characters distinct from a strict escape",
-                ));
+            let value = value.as_ref();
+            let ch = if self.strict {
+                let mut chars = value.chars();
+                chars
+                    .next()
+                    .filter(|ch| chars.next().is_none() && *ch != self.escape)
+            } else {
+                match value.as_bytes() {
+                    [byte] => Some(char::from(*byte)),
+                    _ => None,
+                }
             };
-            let ch = char::from(*byte);
-            if self.strict && ch == self.escape {
-                return Err(CsvError::InvalidArgument(
-                    "Formula triggers must be single-byte characters distinct from a strict escape",
-                ));
-            }
+            let ch = ch.ok_or(CsvError::InvalidArgument(if self.strict {
+                "Formula triggers must be single Unicode scalars distinct from a strict escape"
+            } else {
+                "Formula triggers must be single-byte characters distinct from a strict escape"
+            }))?;
             if !self.special.contains(&ch) {
                 self.special.push(ch);
             }
         }
         Ok(self)
+    }
+
+    /// Reports whether the PHP-compatible formatter uses extended spreadsheet protections.
+    pub fn is_strict(&self) -> bool {
+        self.strict
     }
 
     /// Returns the prefix like PHP's `EscapeFormula::getEscape`.
@@ -101,10 +112,37 @@ impl EscapeFormula {
     }
 
     /// Guards each present cell like PHP's `EscapeFormula::escapeRecord`.
-    pub fn escape_record(&self, row: Vec<Option<String>>) -> Vec<Option<String>> {
-        row.into_iter()
-            .map(|cell| cell.map(|s| self.escape_cell(&s)))
-            .collect()
+    pub fn escape_record(&self, mut row: Vec<Option<String>>) -> Vec<Option<String>> {
+        for cell in row.iter_mut().flatten() {
+            if cell.starts_with(self.escape) || self.needs_escape(cell) {
+                cell.insert(0, self.escape);
+            }
+        }
+        row
+    }
+
+    /// Like PHP's `EscapeFormula::escapeRecord`, also guards a strict export's first `sep=` row.
+    ///
+    /// For example, a single field containing `sep=;` becomes `'sep=;` in strict mode.
+    pub fn escape_first_record(&self, row: Vec<Option<String>>) -> Vec<Option<String>> {
+        let mut row = self.escape_record(row);
+        if self.strict
+            && let [Some(cell)] = row.as_mut_slice()
+        {
+            let text = cell.trim_start_matches(strict_leading_ignorable);
+            let text = text
+                .strip_prefix('"')
+                .unwrap_or(text)
+                .trim_start_matches(strict_leading_ignorable);
+            if text
+                .as_bytes()
+                .get(..4)
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"sep="))
+            {
+                cell.insert(0, self.escape);
+            }
+        }
+        row
     }
 
     /// Reverses guarding like PHP's `EscapeFormula::unescapeRecord`.

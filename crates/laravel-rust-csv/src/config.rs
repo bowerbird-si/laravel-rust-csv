@@ -41,7 +41,8 @@ pub struct CsvConfig {
     /// Limits extending PHP's `Stream::setMaxLineLen`. Defaults to [`Limits::strict()`].
     ///
     /// The environment can set `CSV_MAX_UPLOAD_BYTES`, `CSV_MAX_RECORDS`,
-    /// `CSV_MAX_RECORD_BYTES`, `CSV_MAX_FIELD_BYTES`, and `CSV_MAX_FIELDS_PER_RECORD`.
+    /// `CSV_MAX_RECORD_BYTES`, `CSV_MAX_FIELD_BYTES`, `CSV_MAX_FIELDS_PER_RECORD`,
+    /// `CSV_MAX_OUTPUT_BYTES`, and `CSV_MAX_MATERIALIZED_BYTES`.
     #[env(with = read_limits, default = Limits::strict())]
     pub upload_limits: Limits,
     #[env(with = read_env_error)]
@@ -60,14 +61,17 @@ impl CsvConfig {
             return Err(error.clone());
         }
         Dialect::from(self).validate()?;
-        if self.escape_formulas && self.escape.is_some() {
-            return Err(ConfigError(
-                "CSV_ESCAPE must be unset when CSV_ESCAPE_FORMULAS is enabled",
-            ));
+        if self.escape_formulas {
+            Dialect::from(self).validate_protected(self.output_bom)?;
         }
         let limits = self.upload_limits;
         for (limit, message) in [
             (limits.max_input_bytes, "CSV_MAX_UPLOAD_BYTES must be positive"),
+            (limits.max_output_bytes, "CSV_MAX_OUTPUT_BYTES must be positive"),
+            (
+                limits.max_materialized_bytes,
+                "CSV_MAX_MATERIALIZED_BYTES must be positive",
+            ),
             (limits.max_records, "CSV_MAX_RECORDS must be positive"),
             (limits.max_record_bytes, "CSV_MAX_RECORD_BYTES must be positive"),
             (limits.max_field_bytes, "CSV_MAX_FIELD_BYTES must be positive"),
@@ -132,6 +136,8 @@ fn read_limits(env: &Env) -> Option<Limits> {
     let mut limits = Limits::strict();
     for (name, limit) in [
         ("CSV_MAX_UPLOAD_BYTES", &mut limits.max_input_bytes),
+        ("CSV_MAX_OUTPUT_BYTES", &mut limits.max_output_bytes),
+        ("CSV_MAX_MATERIALIZED_BYTES", &mut limits.max_materialized_bytes),
         ("CSV_MAX_RECORDS", &mut limits.max_records),
         ("CSV_MAX_RECORD_BYTES", &mut limits.max_record_bytes),
         ("CSV_MAX_FIELD_BYTES", &mut limits.max_field_bytes),
@@ -172,6 +178,14 @@ fn read_env_error(env: &Env) -> Option<ConfigError> {
         (
             invalid::<usize>(env, "CSV_MAX_UPLOAD_BYTES"),
             "CSV_MAX_UPLOAD_BYTES must be an integer",
+        ),
+        (
+            invalid::<usize>(env, "CSV_MAX_OUTPUT_BYTES"),
+            "CSV_MAX_OUTPUT_BYTES must be an integer",
+        ),
+        (
+            invalid::<usize>(env, "CSV_MAX_MATERIALIZED_BYTES"),
+            "CSV_MAX_MATERIALIZED_BYTES must be an integer",
         ),
         (
             invalid::<usize>(env, "CSV_MAX_RECORDS"),
@@ -264,6 +278,30 @@ impl Dialect {
             ));
         }
         Ok(())
+    }
+
+    pub fn validate_protected(self, bom: Option<Bom>) -> Result<(), ConfigError> {
+        if self.escape.is_some() {
+            return Err(ConfigError(
+                "CSV_ESCAPE must be unset when CSV_ESCAPE_FORMULAS is enabled",
+            ));
+        }
+        if self.enclosure != b'"' || !matches!(self.delimiter, b',' | b';' | b'\t') {
+            return Err(ConfigError(
+                "Formula-escaped CSV exports require double quotes and a comma, semicolon, or tab delimiter",
+            ));
+        }
+        if !matches!(bom, None | Some(Bom::Utf8)) {
+            return Err(ConfigError(
+                "Formula-escaped CSV exports support only the UTF-8 BOM",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn protected(self, bom: Option<Bom>) -> crate::Result<()> {
+        self.validate_protected(bom)
+            .map_err(|error| CsvError::InvalidArgument(error.0))
     }
 
     pub fn control(self) -> crate::Result<CsvControl> {

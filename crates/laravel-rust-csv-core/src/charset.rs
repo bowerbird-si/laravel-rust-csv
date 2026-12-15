@@ -1,6 +1,6 @@
 use crate::error::check;
 use crate::{Bom, CsvControl, CsvError, CsvStreamReader, LimitKind, Limits, Reader, Result};
-use encoding_rs::Encoding;
+use encoding_rs::{DecoderResult, EncoderResult, Encoding};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Read};
 
@@ -30,87 +30,105 @@ impl Charset {
         }
     }
 
-    fn decode(self, bytes: &[u8]) -> Result<String> {
+    fn encoding(self) -> Option<&'static Encoding> {
         match self {
-            Self::Unicode(Bom::Utf8) => std::str::from_utf8(bytes)
-                .map(str::to_owned)
-                .map_err(|_| CsvError::Encoding),
-            Self::Unicode(bom @ (Bom::Utf16Le | Bom::Utf16Be)) => {
-                let (units, remainder) = bytes.as_chunks::<2>();
-                if !remainder.is_empty() {
-                    return Err(CsvError::Encoding);
-                }
-                char::decode_utf16(units.iter().map(|&unit| {
-                    if bom == Bom::Utf16Le {
-                        u16::from_le_bytes(unit)
-                    } else {
-                        u16::from_be_bytes(unit)
-                    }
-                }))
-                .map(|ch| ch.map_err(|_| CsvError::Encoding))
-                .collect()
-            }
-            Self::Unicode(bom @ (Bom::Utf32Le | Bom::Utf32Be)) => {
-                let (units, remainder) = bytes.as_chunks::<4>();
-                if !remainder.is_empty() {
-                    return Err(CsvError::Encoding);
-                }
-                units
-                    .iter()
-                    .map(|&unit| {
-                        let cp = if bom == Bom::Utf32Le {
-                            u32::from_le_bytes(unit)
-                        } else {
-                            u32::from_be_bytes(unit)
-                        };
-                        char::from_u32(cp).ok_or(CsvError::Encoding)
-                    })
-                    .collect()
-            }
-            Self::Latin1 => Ok(bytes.iter().copied().map(char::from).collect()),
-            Self::Other(encoding) => encoding
-                .decode_without_bom_handling_and_without_replacement(bytes)
-                .map(std::borrow::Cow::into_owned)
-                .ok_or(CsvError::Encoding),
+            Self::Unicode(Bom::Utf8) => Some(encoding_rs::UTF_8),
+            Self::Unicode(Bom::Utf16Le) => Some(encoding_rs::UTF_16LE),
+            Self::Unicode(Bom::Utf16Be) => Some(encoding_rs::UTF_16BE),
+            Self::Other(encoding) => Some(encoding),
+            _ => None,
+        }
+    }
+}
+
+struct EncodedOutput {
+    charset: Charset,
+    encoder: Option<encoding_rs::Encoder>,
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+impl EncodedOutput {
+    fn new(charset: Charset, limit: usize) -> Self {
+        Self {
+            charset,
+            encoder: match charset {
+                Charset::Other(encoding) => Some(encoding.new_encoder()),
+                _ => None,
+            },
+            bytes: Vec::new(),
+            limit,
         }
     }
 
-    fn encode(self, text: String) -> Result<Vec<u8>> {
-        match self {
-            Self::Unicode(Bom::Utf8) => Ok(text.into_bytes()),
-            Self::Unicode(bom @ (Bom::Utf16Le | Bom::Utf16Be)) => Ok(text
-                .encode_utf16()
-                .flat_map(|u| {
-                    if bom == Bom::Utf16Le {
-                        u.to_le_bytes()
-                    } else {
-                        u.to_be_bytes()
+    fn extend(&mut self, bytes: &[u8]) -> Result<()> {
+        check(
+            LimitKind::OutputBytes,
+            self.limit,
+            self.bytes.len().saturating_add(bytes.len()),
+        )?;
+        self.bytes.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn text(&mut self, mut text: &str, last: bool) -> Result<()> {
+        match self.charset {
+            Charset::Unicode(Bom::Utf8) => self.extend(text.as_bytes()),
+            Charset::Other(_) => {
+                let mut scratch = [0; 8192];
+                loop {
+                    let encoder = self.encoder.as_mut().ok_or(CsvError::Encoding)?;
+                    let (result, read, written) =
+                        encoder.encode_from_utf8_without_replacement(text, &mut scratch, last);
+                    self.extend(&scratch[..written])?;
+                    match result {
+                        EncoderResult::InputEmpty => return Ok(()),
+                        EncoderResult::OutputFull => text = &text[read..],
+                        EncoderResult::Unmappable(_) => return Err(CsvError::Encoding),
                     }
-                })
-                .collect()),
-            Self::Unicode(bom @ (Bom::Utf32Le | Bom::Utf32Be)) => Ok(text
-                .chars()
-                .flat_map(|ch| {
-                    if bom == Bom::Utf32Le {
-                        (ch as u32).to_le_bytes()
-                    } else {
-                        (ch as u32).to_be_bytes()
-                    }
-                })
-                .collect()),
-            Self::Latin1 => text
-                .chars()
-                .map(|ch| u8::try_from(ch as u32).map_err(|_| CsvError::Encoding))
-                .collect(),
-            Self::Other(encoding) => {
-                let (bytes, _, had_errors) = encoding.encode(&text);
-                if had_errors {
-                    return Err(CsvError::Encoding);
                 }
-                Ok(bytes.into_owned())
+            }
+            _ => {
+                for ch in text.chars() {
+                    self.character(ch)?;
+                }
+                Ok(())
             }
         }
     }
+
+    fn character(&mut self, ch: char) -> Result<()> {
+        match self.charset {
+            Charset::Unicode(bom @ (Bom::Utf16Le | Bom::Utf16Be)) => {
+                for &mut unit in ch.encode_utf16(&mut [0; 2]) {
+                    let bytes = if bom == Bom::Utf16Le {
+                        unit.to_le_bytes()
+                    } else {
+                        unit.to_be_bytes()
+                    };
+                    self.extend(&bytes)?;
+                }
+                Ok(())
+            }
+            Charset::Unicode(Bom::Utf32Le) => self.extend(&(ch as u32).to_le_bytes()),
+            Charset::Unicode(Bom::Utf32Be) => self.extend(&(ch as u32).to_be_bytes()),
+            Charset::Latin1 => self.extend(&[u8::try_from(ch as u32).map_err(|_| CsvError::Encoding)?]),
+            _ => Err(CsvError::Encoding),
+        }
+    }
+}
+
+fn read_chunk(input: &mut impl Read, chunk: &mut [u8]) -> Result<usize> {
+    let mut filled = 0;
+    while filled < chunk.len() {
+        match input.read(&mut chunk[filled..]) {
+            Ok(0) => break,
+            Ok(read) => filled += read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(filled)
 }
 
 /// A byte transcoder equivalent to PHP's `CharsetConverter`.
@@ -133,32 +151,99 @@ impl CharsetConverter {
 
     /// Converts the bytes of a PHP `CharsetConverter` cell without changing its BOM policy.
     pub fn convert(&self, bytes: &[u8]) -> Result<Vec<u8>> {
-        self.output.encode(self.input.decode(bytes)?)
+        self.convert_stream_with_limits(bytes, Limits::default(), false)
     }
 
     /// Converts bytes and uses a detected BOM as PHP's `CharsetConverter::addBOMSkippingTo` would.
     pub fn convert_skipping_bom(&self, bytes: &[u8]) -> Result<Vec<u8>> {
-        match Bom::try_from_sequence(bytes) {
-            Some(bom) => self
-                .output
-                .encode(Charset::Unicode(bom).decode(&bytes[bom.len()..])?),
-            None => self.convert(bytes),
-        }
+        self.convert_skipping_bom_with_limits(bytes, Limits::default())
+    }
+
+    /// Converts BOM-selected input with explicit input and output limits.
+    ///
+    /// For example, use `Limits::strict()` with PHP's `CharsetConverter::addBOMSkippingTo`
+    /// equivalent when converting an upload.
+    pub fn convert_skipping_bom_with_limits(&self, bytes: &[u8], limits: Limits) -> Result<Vec<u8>> {
+        self.convert_stream_with_limits(bytes, limits, true)
     }
 
     /// Converts a bounded input stream like PHP's `CharsetConverter::addTo`.
     ///
-    /// This helper materializes the transcoded document, bounded by the input limit.
+    /// Pass `Limits::default()` for the default input and output byte budgets.
     pub fn convert_stream(&self, input: impl Read, limits: Limits, skip_bom: bool) -> Result<Vec<u8>> {
-        let mut bytes = Vec::new();
-        input
-            .take(limits.max_input_bytes.saturating_add(1) as u64)
-            .read_to_end(&mut bytes)?;
-        check(LimitKind::InputBytes, limits.max_input_bytes, bytes.len())?;
-        if skip_bom {
-            self.convert_skipping_bom(&bytes)
-        } else {
-            self.convert(&bytes)
+        self.convert_stream_with_limits(input, limits, skip_bom)
+    }
+
+    /// Applies explicit input and output limits while converting a stream in fixed-size chunks.
+    ///
+    /// For example, call this PHP `CharsetConverter::addTo` equivalent with
+    /// `Limits::strict().with_max_output_bytes(4096)` to cap converted output at 4 KiB.
+    pub fn convert_stream_with_limits(
+        &self,
+        input: impl Read,
+        limits: Limits,
+        skip_bom: bool,
+    ) -> Result<Vec<u8>> {
+        let mut input = input.take(limits.max_input_bytes.saturating_add(1) as u64);
+        let mut chunk = [0; 8192];
+        let first = read_chunk(&mut input, &mut chunk)?;
+        check(LimitKind::InputBytes, limits.max_input_bytes, first)?;
+        let bom = skip_bom
+            .then(|| Bom::try_from_sequence(&chunk[..first]))
+            .flatten();
+        let charset = bom.map_or(self.input, Charset::Unicode);
+        let mut decoder = charset.encoding().map(Encoding::new_decoder_without_bom_handling);
+        let mut output = EncodedOutput::new(self.output, limits.max_output_bytes);
+        let mut scratch = [0; 8192];
+        let mut decoded = String::new();
+        let mut start = bom.map_or(0, Bom::len);
+        let mut read = first;
+        let mut total = first;
+        loop {
+            let last = read < chunk.len();
+            let mut bytes = &chunk[start..read];
+            if let Some(decoder) = &mut decoder {
+                loop {
+                    let (result, consumed, written) =
+                        decoder.decode_to_utf8_without_replacement(bytes, &mut scratch, last);
+                    let text = std::str::from_utf8(&scratch[..written]).map_err(|_| CsvError::Encoding)?;
+                    output.text(text, last && result == DecoderResult::InputEmpty)?;
+                    match result {
+                        DecoderResult::InputEmpty => break,
+                        DecoderResult::OutputFull => bytes = &bytes[consumed..],
+                        DecoderResult::Malformed(..) => return Err(CsvError::Encoding),
+                    }
+                }
+            } else {
+                decoded.clear();
+                match charset {
+                    Charset::Latin1 => decoded.extend(bytes.iter().copied().map(char::from)),
+                    Charset::Unicode(bom) => {
+                        // Chunk length and either UTF-32 BOM length are multiples of four.
+                        let (units, remainder) = bytes.as_chunks::<4>();
+                        for &unit in units {
+                            let cp = if bom == Bom::Utf32Le {
+                                u32::from_le_bytes(unit)
+                            } else {
+                                u32::from_be_bytes(unit)
+                            };
+                            decoded.push(char::from_u32(cp).ok_or(CsvError::Encoding)?);
+                        }
+                        if !remainder.is_empty() {
+                            return Err(CsvError::Encoding);
+                        }
+                    }
+                    Charset::Other(_) => return Err(CsvError::Encoding),
+                }
+                output.text(&decoded, last)?;
+            }
+            if last {
+                return Ok(output.bytes);
+            }
+            start = 0;
+            read = read_chunk(&mut input, &mut chunk)?;
+            total = total.saturating_add(read);
+            check(LimitKind::InputBytes, limits.max_input_bytes, total)?;
         }
     }
 
@@ -185,6 +270,9 @@ impl Info {
         };
         let mut result = BTreeMap::new();
         for &delimiter in delimiters {
+            if result.contains_key(&delimiter) {
+                continue;
+            }
             let control = reader.controls().delimiter([delimiter])?;
             let parser = CsvStreamReader::with_options(
                 reader.reopen()?,

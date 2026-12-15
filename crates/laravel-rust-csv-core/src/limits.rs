@@ -12,8 +12,12 @@ pub struct Limits {
     pub max_fields_per_record: usize,
     /// Maximum logical CSV records.
     pub max_records: usize,
-    /// Maximum bytes read from the CSV source and budget for materialized padding.
+    /// Maximum bytes read from the CSV source.
     pub max_input_bytes: usize,
+    /// Maximum bytes produced by one buffered conversion.
+    pub max_output_bytes: usize,
+    /// Maximum bytes held in materialized records and their keys.
+    pub max_materialized_bytes: usize,
     /// Maximum CSV records buffered by Statement sorting.
     pub max_sort_records: usize,
     /// Maximum bytes per Statement regular expression.
@@ -28,6 +32,8 @@ impl Default for Limits {
             max_fields_per_record: 4096,
             max_records: 1_000_000,
             max_input_bytes: 64 << 20,
+            max_output_bytes: 64 << 20,
+            max_materialized_bytes: 64 << 20,
             max_sort_records: 100_000,
             max_regex_size_bytes: 256 << 10,
         }
@@ -43,6 +49,8 @@ impl Limits {
             max_fields_per_record: 256,
             max_records: 50_000,
             max_input_bytes: 10 << 20,
+            max_output_bytes: 10 << 20,
+            max_materialized_bytes: 10 << 20,
             max_sort_records: 50_000,
             max_regex_size_bytes: 64 << 10,
         }
@@ -56,6 +64,8 @@ impl Limits {
             max_fields_per_record: usize::MAX,
             max_records: usize::MAX,
             max_input_bytes: usize::MAX,
+            max_output_bytes: usize::MAX,
+            max_materialized_bytes: usize::MAX,
             max_sort_records: usize::MAX,
             max_regex_size_bytes: usize::MAX,
         }
@@ -88,6 +98,18 @@ impl Limits {
     /// Sets the maximum bytes read from the CSV source, extending PHP's `Stream::setMaxLineLen`.
     pub const fn with_max_input_bytes(mut self, maximum: usize) -> Self {
         self.max_input_bytes = maximum;
+        self
+    }
+
+    /// Sets the byte budget for buffered conversion output, extending PHP's CSV APIs.
+    pub const fn with_max_output_bytes(mut self, maximum: usize) -> Self {
+        self.max_output_bytes = maximum;
+        self
+    }
+
+    /// Sets the byte budget for materialized records and keys, extending PHP's CSV APIs.
+    pub const fn with_max_materialized_bytes(mut self, maximum: usize) -> Self {
+        self.max_materialized_bytes = maximum;
         self
     }
 

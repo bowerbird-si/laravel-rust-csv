@@ -1,5 +1,8 @@
 use crate::error::check;
-use crate::record::{Fields, Formatter, Keys, Validator, validate_fields, validate_keys};
+use crate::record::{
+    Fields, Formatter, Keys, MaterializedBudget, Validator, key_bytes, record_bytes, validate_fields,
+    validate_keys,
+};
 use crate::{ColumnConsistency, CsvError, LimitKind, Limits, Reader, Record, Result};
 use std::collections::BTreeMap;
 
@@ -23,13 +26,19 @@ impl Buffer {
 
     /// Creates a bounded PHP-equivalent `Buffer`.
     pub fn with_limits(header: Vec<String>, limits: Limits) -> Result<Self> {
+        Self::with_shared_header(header.into(), limits)
+    }
+
+    fn with_shared_header(header: Keys, limits: Limits) -> Result<Self> {
+        let bytes = key_bytes(header.iter().map(String::len));
+        MaterializedBudget::new(limits).charge_bytes(bytes)?;
         validate_keys(&header, limits)?;
         Ok(Self {
-            header: header.into(),
+            header,
             rows: BTreeMap::new(),
             limits,
             next_offset: 0,
-            bytes: 0,
+            bytes,
             formatters: Vec::new(),
             validators: Vec::new(),
             consistency: None,
@@ -39,7 +48,7 @@ impl Buffer {
     /// Copies a reader into the table like PHP's `Buffer::from`.
     pub fn from_reader(reader: &Reader<'_>) -> Result<Self> {
         let records = reader.records()?;
-        let mut buffer = Self::with_limits(records.header().to_vec(), reader.bounds())?;
+        let mut buffer = Self::with_shared_header(records.shared_header(), reader.bounds())?;
         for row in records {
             let row = row?;
             check(
@@ -49,7 +58,11 @@ impl Buffer {
             )?;
             let bytes = buffered_bytes(row.as_slice(), buffer.limits)?;
             let total = buffer.bytes.saturating_add(bytes);
-            check(LimitKind::InputBytes, buffer.limits.max_input_bytes, total)?;
+            check(
+                LimitKind::MaterializedBytes,
+                buffer.limits.max_materialized_bytes,
+                total,
+            )?;
             buffer.next_offset = row
                 .offset()
                 .checked_add(1)
@@ -128,7 +141,11 @@ impl Buffer {
             .ok_or(CsvError::InvalidArgument("CSV buffer offset overflow"))?;
         let (fields, bytes) = self.prepare(fields)?;
         let total = self.bytes.saturating_add(bytes);
-        check(LimitKind::InputBytes, self.limits.max_input_bytes, total)?;
+        check(
+            LimitKind::MaterializedBytes,
+            self.limits.max_materialized_bytes,
+            total,
+        )?;
         Self::validate_width(&mut self.consistency, &fields)?;
         self.rows.insert(
             offset,
@@ -167,15 +184,28 @@ impl Buffer {
         let mut total = self.bytes - replaced_bytes;
         let mut consistency = self.consistency.clone();
         let mut replacements = Vec::new();
+        let mut staged = MaterializedBudget::new(self.limits);
         for offset in offsets {
             let previous = self.rows[&offset].0.as_slice();
+            let tail = previous.get(fields.len()..).unwrap_or_default();
+            let merged_bytes = record_bytes(
+                fields.len() + tail.len(),
+                fields.iter().chain(tail).flatten().map(String::len),
+            );
+            // Check the cloned input against the remaining staging budget. Commit only
+            // the formatted replacement's size once it has passed validation.
+            let mut candidate = staged;
+            candidate.charge_bytes(merged_bytes)?;
             let mut merged = fields.clone();
-            if let Some(tail) = previous.get(merged.len()..) {
-                merged.extend_from_slice(tail);
-            }
+            merged.extend_from_slice(tail);
             let (fields, bytes) = self.prepare(merged)?;
+            staged.charge_bytes(bytes)?;
             total = total.saturating_add(bytes);
-            check(LimitKind::InputBytes, self.limits.max_input_bytes, total)?;
+            check(
+                LimitKind::MaterializedBytes,
+                self.limits.max_materialized_bytes,
+                total,
+            )?;
             Self::validate_width(&mut consistency, &fields)?;
             let row = Record::new(offset, fields).with_keys(self.header.clone());
             replacements.push((offset, (row, bytes)));
@@ -205,7 +235,7 @@ impl Buffer {
     pub fn truncate(&mut self) {
         self.rows.clear();
         self.next_offset = 0;
-        self.bytes = 0;
+        self.bytes = key_bytes(self.header.iter().map(String::len));
     }
 
     /// Returns column names like PHP's `Buffer::getHeader`.
@@ -230,7 +260,9 @@ impl Buffer {
 }
 
 fn buffered_bytes(fields: &[Option<String>], limits: Limits) -> Result<usize> {
-    let bytes = validate_fields(fields, limits)?;
-    let nulls = fields.iter().filter(|field| field.is_none()).count();
-    Ok(bytes.saturating_add(nulls.saturating_mul(std::mem::size_of::<Option<String>>())))
+    validate_fields(fields, limits)?;
+    Ok(record_bytes(
+        fields.len(),
+        fields.iter().flatten().map(String::len),
+    ))
 }
