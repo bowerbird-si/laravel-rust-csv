@@ -1,0 +1,81 @@
+tagline = "Rust port of league/csv: RFC 4180 streaming CSV reader, writer, Statement queries, and formula escaping."
+lead = "Reads and writes RFC 4180 CSV streams with bounded memory limits, runs Statement queries with 16 comparison operators, detects and transcodes Unicode BOMs and legacy charsets, and neutralizes spreadsheet formula injection. Ships a framework-free core crate plus a Laravel for Rust adapter for downloads, chunked streams, and bounded multipart uploads. Verified against 118 PHP-generated fixtures."
+install = "cargo add --git https://github.com/bowerbird-si/laravel-rust-csv laravel-rust-csv"
+
+[[feature]]
+title = "RFC 4180 streaming reader and writer"
+text = "Parses quoted fields, embedded newlines, custom delimiters, and enclosures while writing Minimal, All, NonNumeric, EscapeOnly, or None quoting modes."
+
+[[feature]]
+title = "Statement queries and ResultSet"
+text = "Filters, sorts, slices, and projects records with 16 comparison operators, column-to-column predicates, offset filters, and multi-column ordering."
+
+[[feature]]
+title = "Spreadsheet formula escaping"
+text = "Matches league/csv EscapeFormula round-tripping and adds a strict mode that guards leading ASCII whitespace; Laravel downloads enable it by default."
+
+[[feature]]
+title = "Bounded upload and parser limits"
+text = "Caps field bytes, record bytes, column counts, record counts, total upload size, sort buffers, and regex sizes before unbounded allocations occur."
+
+[[feature]]
+title = "BOM detection and charset conversion"
+text = "Detects UTF-8, UTF-16, and UTF-32 BOMs, strips or replaces output BOMs, detects delimiters, and transcodes UTF-16, UTF-32, ISO-8859-1, and Windows-1252."
+
+[[feature]]
+title = "Laravel downloads, streams, and uploads"
+text = "Provides CsvDownload, chunked CsvStreamBuilder responses with RFC 6266 headers, and CsvUpload with Unix O_NOFOLLOW regular-file checks."
+
+[[example]]
+title = "Query CSV records with Statement"
+text = "Parse headers, filter records with typed comparisons, and inspect matched fields."
+lang = "rust"
+code = """
+use laravel_rust_csv::{Comparison, Reader, Result, Statement, Value};
+
+fn filter_inventory() -> Result<Vec<String>> {
+    let csv = Reader::from_str("item,count\nmarker,2\nfolder,5\n")
+        .escape(None)
+        .header_offset(Some(0))?;
+    let matches = Statement::new()
+        .and_where("count", Value::Int(3), Comparison::GreaterThan)
+        .process(&csv)?;
+    Ok(matches
+        .records()
+        .iter()
+        .filter_map(|row| row.get_by_name("item").map(str::to_owned))
+        .collect())
+}
+"""
+
+[[example]]
+title = "Return a formula-safe CSV download"
+text = "CsvDownload validates RFC 6266 headers and applies strict formula escaping after caller formatters."
+lang = "rust"
+code = """
+use laravel::http::IntoResponse;
+use laravel_rust_csv::{CsvDownload, CsvError};
+
+pub async fn export_inventory() -> Result<impl IntoResponse, CsvError> {
+    Ok(CsvDownload::new("inventory.csv")?
+        .header(["item", "count"])
+        .record([" =SUM(A1)", "5"]))
+}
+"""
+
+[[example]]
+title = "Stream rows in bounded chunks"
+text = "Use CsvStreamBuilder to write rows on demand without buffering the whole export in memory."
+lang = "rust"
+code = """
+use laravel::http::IntoResponse;
+use laravel_rust_csv::{CsvError, CsvStreamBuilder};
+
+pub async fn stream_report() -> Result<impl IntoResponse, CsvError> {
+    Ok(CsvStreamBuilder::new("report.csv")?.stream(|mut writer| async move {
+        writer.write_record(["item", "count"]).await?;
+        writer.write_record(["folder", "5"]).await?;
+        writer.finish().await
+    }))
+}
+"""
