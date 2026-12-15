@@ -94,7 +94,9 @@ Every `diverged` row in [`parity.toml`](../parity.toml) is listed below along wi
 6. **Native iterators instead of PHP database result handles (`rdbms.result`):** `RdbmsResult` wraps PHP PDO, mysqli, PgSql, and SQLite3 handles. In Laravel for Rust, iterate query results directly and pass rows into `Writer`, `CsvDownload`, or `CsvStreamBuilder`.
 
 7. **Regular expression syntax (`statement.regexp_engine`)**. `Regexp` and `NotRegexp` use Rust's size-bounded `regex` engine. Rewrite PCRE patterns that use look-around or backreferences. These constructs return `CsvError::Query`. [Rust regex syntax](https://docs.rs/regex/latest/regex/#syntax)
-8. **JSON and XML downloads (`converter.http_download`)**. Encode with `JsonConverter::encode` or `XmlConverter::import`, then return the converted body and headers from `HttpHeaders::for_file_download` through a Laravel HTTP response. PHP's download methods write to `php://output`.
+8. **Column-transform sorting (`statement.order_by_transform`)**. `Statement::order_by_asc` and `Statement::order_by_desc` sort directly on a column; pass a custom comparator to `Statement::order_by_comparator` for transformed sort keys.
+9. **Path-based JSON saving (`converter.json_stream_save`)**. `JsonConverter::save` accepts a filesystem path and encodes within `Limits::max_output_bytes` before writing, rather than streaming incrementally into an open PHP stream resource.
+10. **JSON and XML downloads (`converter.http_download`)**. Encode with `JsonConverter::encode` or `XmlConverter::import`, then return the converted body and headers from `HttpHeaders::for_file_download` through a Laravel HTTP response. PHP's download methods write to `php://output`.
 
 ## Migration traps
 

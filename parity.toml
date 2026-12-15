@@ -400,6 +400,16 @@ tests = [
 ]
 
 [[ability]]
+id = "statement.order_by_transform"
+upstream = "Statement::orderByAsc/orderByDesc() optional column-transform callback"
+status = "diverged"
+core = false
+reason = "Statement::order_by_asc and order_by_desc sort directly on a column; express transformed sort keys with Statement::order_by_comparator."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::statement_orders_with_custom_comparator_and_column_tiebreaker",
+]
+
+[[ability]]
 id = "statement.select_and_when"
 upstream = "Statement::select/selectAllExcept/when/process() and ResultSet"
 status = "covered"
@@ -458,7 +468,7 @@ tests = [
 
 [[ability]]
 id = "converter.json"
-upstream = "JsonConverter::encode/save/format(Standard|NdJson|NdJsonHeader|NdJsonHeaderLess)/withPrettyPrint/formatter()"
+upstream = "JsonConverter::encode/save(path)/format(Standard|NdJson|NdJsonHeader|NdJsonHeaderLess)/withPrettyPrint/formatter()"
 status = "covered"
 core = false
 tests = [
@@ -468,6 +478,16 @@ tests = [
   "conformance/fixtures/converters_and_fragments.json#json-convert-standard",
   "conformance/fixtures/converters_and_fragments.json#json-convert-ndjson",
   "conformance/fixtures/converters_and_fragments.json#json-convert-pretty-indent-2",
+]
+
+[[ability]]
+id = "converter.json_stream_save"
+upstream = "JsonConverter::save() incremental PHP stream resource target"
+status = "diverged"
+core = false
+reason = "JsonConverter::save writes a bounded JSON document to a filesystem path after enforcing Limits::max_output_bytes, rather than streaming directly to an open PHP stream resource."
+tests = [
+  "crates/laravel-rust-csv-core/tests/security.rs::json_save_counts_bytes_and_checks_budget_before_opening_file",
 ]
 
 [[ability]]

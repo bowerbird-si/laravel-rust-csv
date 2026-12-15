@@ -128,21 +128,24 @@ impl EscapeFormula {
         let mut row = self.escape_record(row);
         if self.strict
             && let [Some(cell)] = row.as_mut_slice()
+            && is_separator_directive(cell)
         {
-            let text = cell.trim_start_matches(strict_leading_ignorable);
-            let text = text
-                .strip_prefix('"')
-                .unwrap_or(text)
-                .trim_start_matches(strict_leading_ignorable);
-            if text
-                .as_bytes()
-                .get(..4)
-                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"sep="))
-            {
-                cell.insert(0, self.escape);
-            }
+            cell.insert(0, self.escape);
         }
         row
+    }
+
+    /// Reverses [`EscapeFormula::escape_first_record`], including strict `sep=` directives.
+    pub fn unescape_first_record(&self, mut row: Vec<Option<String>>) -> Vec<Option<String>> {
+        if self.strict
+            && let [Some(cell)] = row.as_mut_slice()
+            && let Some(rest) = cell.strip_prefix(self.escape)
+            && is_separator_directive(rest)
+        {
+            *cell = rest.to_owned();
+            return row;
+        }
+        self.unescape_record(row)
     }
 
     /// Reverses guarding like PHP's `EscapeFormula::unescapeRecord`.
@@ -151,6 +154,17 @@ impl EscapeFormula {
             .map(|cell| cell.map(|s| self.unescape_cell(&s)))
             .collect()
     }
+}
+
+fn is_separator_directive(cell: &str) -> bool {
+    let text = cell.trim_start_matches(strict_leading_ignorable);
+    let text = text
+        .strip_prefix('"')
+        .unwrap_or(text)
+        .trim_start_matches(strict_leading_ignorable);
+    text.as_bytes()
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"sep="))
 }
 
 fn strict_leading_ignorable(ch: char) -> bool {

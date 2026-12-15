@@ -40,7 +40,8 @@ fuzz_target!(|bytes: &[u8]| {
             .escape(None);
         let mut rows = reader.records().unwrap();
         let read_first = rows.next().unwrap().unwrap().into_fields();
-        assert_eq!(read_first, strict.escape_first_record(first));
+        assert_eq!(read_first, strict.escape_first_record(first.clone()));
+        assert_eq!(strict.unescape_first_record(read_first.clone()), first);
         let ignorable = ['\u{feff}', ' ', '\t', '\r', '\n', '\x0b', '\x0c'];
         let trimmed = read_first[0].as_deref().unwrap().trim_start_matches(ignorable);
         let trimmed = trimmed

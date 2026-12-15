@@ -780,3 +780,53 @@ fn statement_orders_with_custom_comparator_and_column_tiebreaker() -> laravel_ru
     );
     Ok(())
 }
+
+#[test]
+fn narrowed_rows_and_buffer_spare_capacity_are_compacted_and_charged() -> laravel_rust_csv_core::Result<()> {
+    // Wide 200-column row narrowed to a 1-column header must compact its Vec capacity.
+    let wide_row = (0..200).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+    let input = format!("id\n{wide_row}\n");
+    let reader = Reader::from_str(&input).escape(None).header_offset(Some(0))?;
+    let row = reader.first()?.unwrap();
+    let fields = row.into_fields();
+    assert_eq!(fields.len(), 1);
+    assert!(
+        fields.capacity() <= 1,
+        "expected compacted field capacity, got {}",
+        fields.capacity()
+    );
+
+    // A Buffer row passed with huge spare Vec and String capacity must compact before charging.
+    let mut spare_string = String::with_capacity(16_384);
+    spare_string.push_str("ok");
+    let mut spare_fields = Vec::with_capacity(512);
+    spare_fields.push(Some(spare_string));
+    let mut buffer = Buffer::with_limits(
+        vec!["col".to_owned()],
+        Limits::strict().with_max_materialized_bytes(256),
+    )?;
+    buffer.insert(spare_fields)?;
+    let stored = buffer.records().next().unwrap().clone().into_fields();
+    assert!(stored.capacity() <= 1);
+    assert!(stored[0].as_ref().unwrap().capacity() <= 4);
+    Ok(())
+}
+
+#[test]
+fn strict_first_record_round_trips_separator_directives() {
+    let guard = EscapeFormula::strict();
+    for raw in [
+        "sep=;",
+        "SEP=,",
+        "\"sep=|\"",
+        "\u{feff}sep=;",
+        " \u{feff}sep=\t",
+        "'sep=;",
+        "=SUM(A1)",
+        "normal",
+    ] {
+        let row = vec![Some(raw.to_owned())];
+        let escaped = guard.escape_first_record(row.clone());
+        assert_eq!(guard.unescape_first_record(escaped), row);
+    }
+}

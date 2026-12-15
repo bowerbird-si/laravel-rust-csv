@@ -584,6 +584,8 @@ impl<'a> Reader<'a> {
                     break;
                 }
                 if keep_prefix {
+                    let mut row = row;
+                    row.compact();
                     budget.charge(&row)?;
                     prepared.prefix.push_back(row);
                 }
@@ -753,7 +755,8 @@ impl<'a> Reader<'a> {
         budget.charge_keys(header)?;
         records
             .map(|row| {
-                let row = row?;
+                let mut row = row?;
+                row.compact();
                 budget.charge(&row)?;
                 Ok(row)
             })

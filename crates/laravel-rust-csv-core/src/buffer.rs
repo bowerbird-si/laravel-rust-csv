@@ -50,13 +50,15 @@ impl Buffer {
         let records = reader.records()?;
         let mut buffer = Self::with_shared_header(records.shared_header(), reader.bounds())?;
         for row in records {
-            let row = row?;
+            let mut row = row?;
             check(
                 LimitKind::Records,
                 buffer.limits.max_records,
                 buffer.rows.len() + 1,
             )?;
-            let bytes = buffered_bytes(row.as_slice(), buffer.limits)?;
+            validate_fields(row.as_slice(), buffer.limits)?;
+            row.compact();
+            let bytes = row.retained_bytes();
             let total = buffer.bytes.saturating_add(bytes);
             check(
                 LimitKind::MaterializedBytes,
@@ -104,7 +106,8 @@ impl Buffer {
     }
 
     fn prepare(&mut self, fields: Fields) -> Result<(Fields, usize)> {
-        let fields = self.formatters.iter().fold(fields, |row, format| format(row));
+        let mut fields = self.formatters.iter().fold(fields, |row, format| format(row));
+        compact_fields(&mut fields);
         let bytes = buffered_bytes(&fields, self.limits)?;
         if !self.header.is_empty() && fields.len() != self.header.len() {
             return Err(CsvError::CannotInsertRecord {
@@ -259,10 +262,17 @@ impl Buffer {
     }
 }
 
-fn buffered_bytes(fields: &[Option<String>], limits: Limits) -> Result<usize> {
+fn compact_fields(fields: &mut Fields) {
+    fields.shrink_to_fit();
+    for field in fields.iter_mut().flatten() {
+        field.shrink_to_fit();
+    }
+}
+
+fn buffered_bytes(fields: &Fields, limits: Limits) -> Result<usize> {
     validate_fields(fields, limits)?;
     Ok(record_bytes(
-        fields.len(),
-        fields.iter().flatten().map(String::len),
+        fields.capacity(),
+        fields.iter().flatten().map(String::capacity),
     ))
 }

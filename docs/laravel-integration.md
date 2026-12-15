@@ -29,11 +29,11 @@ All settings have safe defaults and can be overridden through environment variab
 
 | Environment variable | Field | Default | Notes |
 | --- | --- | --- | --- |
-| `CSV_DELIMITER` | `delimiter` | `,` | Printable ASCII byte or `\t`; must differ from enclosure and escape |
-| `CSV_ENCLOSURE` | `enclosure` | `"` | Printable ASCII byte or `\t`; must differ from delimiter and escape |
-| `CSV_ESCAPE` | `escape` | unset (`None`) | Empty or unset uses RFC 4180 doubled quotes; single ASCII byte enables escape |
-| `CSV_ESCAPE_FORMULAS` | `escape_formulas` | `true` | Applies `EscapeFormula::strict()` after caller formatters on downloads and streams |
-| `CSV_OUTPUT_BOM` | `output_bom` | unset (`None`) | Unicode BOM encoding name (`UTF-8`, `UTF-16LE`, `UTF-16BE`, `UTF-32LE`, `UTF-32BE`) |
+| `CSV_DELIMITER` | `delimiter` | `,` | Must be `,`, `;`, or `\t` when `CSV_ESCAPE_FORMULAS=true` (the default); any other printable ASCII byte fails boot unless `CSV_ESCAPE_FORMULAS=false` |
+| `CSV_ENCLOSURE` | `enclosure` | `"` | Must be `"` when `CSV_ESCAPE_FORMULAS=true` (the default); any other printable ASCII byte or `\t` fails boot unless `CSV_ESCAPE_FORMULAS=false` |
+| `CSV_ESCAPE` | `escape` | unset (`None`) | Must be unset or empty when `CSV_ESCAPE_FORMULAS=true` (the default); setting a single ASCII escape byte fails boot unless `CSV_ESCAPE_FORMULAS=false` |
+| `CSV_ESCAPE_FORMULAS` | `escape_formulas` | `true` | Applies `EscapeFormula::strict()` and first-record `sep=` guarding after caller formatters on downloads and streams |
+| `CSV_OUTPUT_BOM` | `output_bom` | unset (`None`) | Must be unset or `UTF-8` when `CSV_ESCAPE_FORMULAS=true` (the default); `UTF-16LE`, `UTF-16BE`, `UTF-32LE`, and `UTF-32BE` fail boot unless `CSV_ESCAPE_FORMULAS=false` |
 | `CSV_MAX_UPLOAD_BYTES` | `upload_limits.max_input_bytes` | `10485760` (10 MiB) | Positive integer; checked before opening and enforced during streaming |
 | `CSV_MAX_OUTPUT_BYTES` | `upload_limits.max_output_bytes` | `10485760` (10 MiB) | Caps transcoding and buffered downloads |
 | `CSV_MAX_MATERIALIZED_BYTES` | `upload_limits.max_materialized_bytes` | `10485760` (10 MiB) | Caps materialized tables and buffered download rows |
@@ -49,7 +49,7 @@ Invalid environment values, conflicting controls, or zero limits fail applicatio
 `CsvDownload` encodes rows into a buffered `laravel::http::Response` with `Content-Type: text/csv; charset=utf-8`, RFC 6266 `Content-Disposition`, `Content-Transfer-Encoding: binary`, `Content-Description: File Transfer`, and `X-Content-Type-Options: nosniff`.
 
 - `CsvDownload::new(filename)` validates the filename immediately (`/` and `\` and control characters are rejected with `CsvError::InvalidArgument`).
-- Strict formula escaping is enabled by default and always runs after caller-registered formatters. Pass `.escape_formulas(false)` only for exports that will never be opened in spreadsheet software, or `.formula_escaper(EscapeFormula::new())` for exact PHP `league/csv` escaping.
+- Strict formula escaping is enabled by default and always runs after caller-registered formatters. Pass `.escape_formulas(false)` only for exports that will never be opened in spreadsheet software (and attach `EscapeFormula::new()` via `.add_formatter(...)` if you specifically want PHP-exact non-strict escaping).
 - Call `.build()?` when you want to handle encoding or validator errors explicitly; `IntoResponse` maps unexpected build failures to a generic HTTP 500 without exposing CSV cell contents.
 
 ## Streaming responses (`CsvStreamBuilder` and `CsvStream`)

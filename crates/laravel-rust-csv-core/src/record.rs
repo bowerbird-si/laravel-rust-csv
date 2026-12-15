@@ -92,10 +92,25 @@ impl Record {
         self
     }
 
+    pub(crate) fn compact(&mut self) {
+        self.fields.shrink_to_fit();
+        for field in self.fields.iter_mut().flatten() {
+            field.shrink_to_fit();
+        }
+    }
+
+    pub(crate) fn retained_bytes(&self) -> usize {
+        record_bytes(
+            self.fields.capacity(),
+            self.fields.iter().flatten().map(String::capacity),
+        )
+    }
+
     pub(crate) fn remap(mut self, keys: Keys) -> Self {
         if !keys.is_empty() {
             self.fields.resize(keys.len(), None);
         }
+        self.compact();
         self.with_keys(keys)
     }
 }
@@ -149,13 +164,13 @@ impl MaterializedBudget {
 
     pub(crate) fn charge(&mut self, row: &Record) -> Result<()> {
         self.charge_bytes(record_bytes(
-            row.fields.len(),
-            row.fields.iter().flatten().map(String::len),
+            row.fields.capacity(),
+            row.fields.iter().flatten().map(String::capacity),
         ))
     }
 
     pub(crate) fn charge_keys<'a>(&mut self, keys: impl IntoIterator<Item = &'a String>) -> Result<()> {
-        self.charge_bytes(key_bytes(keys.into_iter().map(String::len)))
+        self.charge_bytes(key_bytes(keys.into_iter().map(String::capacity)))
     }
 }
 

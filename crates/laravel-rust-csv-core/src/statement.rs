@@ -755,6 +755,8 @@ impl Statement {
                     skip -= 1;
                     continue;
                 }
+                let mut row = row;
+                row.compact();
                 budget.charge(&row)?;
                 rows.push(row);
                 if !sorting && rows.len() == maximum {
