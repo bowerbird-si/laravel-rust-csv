@@ -5,7 +5,7 @@ Rust port of [`league/csv`](https://github.com/thephpleague/csv) 9.31.1 for Lara
 The workspace ships two MIT-licensed crates:
 
 - `laravel-rust-csv-core`: framework-free CSV parser, writer, `Statement` query engine, `Bom`, `CharsetConverter`, `EscapeFormula`, `FragmentFinder`, `Buffer`, and HTML/JSON/XML converters.
-- `laravel-rust-csv`: Laravel for Rust 0.3 adapter adding `CsvConfig`, `CsvServiceProvider`, `CsvDownload`, chunked `CsvStreamBuilder` / `CsvStream`, and bounded `CsvUpload` for `UploadedFile` inputs.
+- `laravel-rust-csv`: Laravel for Rust 0.4 adapter adding `CsvConfig`, `CsvServiceProvider`, `CsvDownload`, chunked `CsvStreamBuilder` / `CsvStream`, and bounded `CsvUpload` for `UploadedFile` inputs.
 
 ## Reading order
 

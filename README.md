@@ -12,7 +12,7 @@ It matches the behaviour of `league/csv` 9.31.1 on Laravel for Rust, tested agai
 
 ```toml
 [dependencies]
-laravel-rust-csv = "0.1"
+laravel-rust-csv = "0.2"
 ```
 
 ```rust
@@ -79,7 +79,7 @@ See the [guide](docs/index.md) for installation, `CSV_*` environment variables, 
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-csv` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
+| `laravel-rust-csv` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
 | `laravel-rust-csv-core` | none | — | — | 1.99 |
 <!-- /kit:compatibility -->
 
