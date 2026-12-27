@@ -5,24 +5,24 @@ Install `laravel-rust-csv`, parse and query a CSV document, build a formula-safe
 ## Prerequisites
 
 - Rust 1.99 or newer (edition 2024).
-- `laravel-rust` 0.5 when using the Laravel adapter (`laravel-rust-csv-core` has no framework dependency).
+- `laravel-rust` 0.7 when using the Laravel adapter (`laravel-rust-csv-core` has no framework dependency).
 
 ## Installation
 
 Add the Laravel adapter from crates.io:
 
 ```shellscript
-cargo add laravel-rust-csv@0.3
+cargo add laravel-rust-csv@0.4
 ```
 
 Or add it to `Cargo.toml`:
 
 ```toml
 [dependencies]
-laravel-rust-csv = "0.3"
+laravel-rust-csv = "0.4"
 ```
 
-To use the framework-free core crate alone in a CLI or worker, add `laravel-rust-csv-core = "0.3"`.
+To use the framework-free core crate alone in a CLI or worker, add `laravel-rust-csv-core = "0.4"`.
 
 ## Minimal runnable example
 
